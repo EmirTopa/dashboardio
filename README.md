@@ -20,9 +20,9 @@ It has two parts:
 | Windows 10/11 x64 | — | — |
 | [Node.js](https://nodejs.org) LTS | runs the stats server | `winget install OpenJS.NodeJS.LTS` |
 | WebView2 Runtime | renders the strip (preinstalled on Windows 11) | `winget install Microsoft.EdgeWebView2Runtime` |
-| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) *(optional)* | temperatures, power, clocks | see step 3 |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM) | temperatures, power, clocks | installed by `install.ps1` (step 3) |
 
-Without LibreHardwareMonitor you still get CPU load, RAM, and NVIDIA GPU stats (via `nvidia-smi`).
+Without LHM you still get CPU load, RAM, and NVIDIA GPU stats (via `nvidia-smi`); the strip then shows "temps off".
 
 ### 2. Install the app
 
@@ -35,17 +35,36 @@ Without LibreHardwareMonitor you still get CPU load, RAM, and NVIDIA GPU stats (
 The script:
 - Installs to `%LOCALAPPDATA%\Programs\PcDashboard`. No admin needed.
 - Adds a Startup shortcut. Pass `-NoAutostart` to skip it.
+- Installs and configures LibreHardwareMonitor (step 3). Pass `-NoLhm` to skip it.
 - Starts the app.
+
+Re-running it is safe: it only fixes what is missing.
 
 The release is self-contained, so you don't need to install .NET.
 
-### 3. LibreHardwareMonitor (optional)
+### 3. LibreHardwareMonitor
 
-1. Run `LibreHardwareMonitor.exe` as administrator.
-2. Turn on **Options → Remote Web Server → Run**. Keep the port at **8085**.
-3. Turn on **Options → Run On Windows Startup**.
+CPU temperature and power need a kernel driver, so the dashboard reads them from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0). `install.ps1` sets it up for you:
 
-> **Note:** LHM's web server listens on your network, not only on localhost. If you don't want that, block port 8085 for inbound traffic in Windows Firewall.
+1. Uses LHM if it's already installed (running, in its startup task, or from winget). Otherwise runs `winget install LibreHardwareMonitor.LibreHardwareMonitor` (portable, per user, no admin).
+2. Turns on its web server on port 8085 and makes it start minimized to the tray. Other LHM settings are kept.
+3. Asks for admin rights **once** (UAC), only if something is missing, to:
+   - install the [PawnIO](https://github.com/namazso/PawnIO.Setup) driver LHM uses (`namazso.PawnIO`),
+   - add the `LibreHardwareMonitor` scheduled task, which starts LHM elevated at sign-in. It's the same task LHM's own **Run On Windows Startup** creates,
+   - add the firewall rule `PcDashboard-Block-LHM-8085`, which blocks inbound TCP 8085 from other devices.
+4. Starts LHM and checks `http://127.0.0.1:8085/data.json`.
+
+To see what it would do without changing anything:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
+```
+
+> **Security notes**
+> - LHM 0.9.6 (the current release) can't limit its web server to 127.0.0.1 and listens on all interfaces. The firewall rule keeps other devices out; the dashboard uses 127.0.0.1, which the firewall doesn't filter. If you want LHM reachable from your network, remove the rule.
+> - LHM 0.9.6's web server accepts fan and sensor changes from any page open in your browser. The firewall rule doesn't help here. It's [fixed in LHM's code](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/commit/4c64fb50) but not released yet; update LHM (`winget upgrade LibreHardwareMonitor.LibreHardwareMonitor`) once a newer release is out, or install with `-NoLhm` if that's a concern.
+> - `winget upgrade` replaces LHM's folder, including its settings. Re-run `install.ps1` afterwards.
+
+**Manual setup** (with `-NoLhm`): run `LibreHardwareMonitor.exe` as administrator, turn on **Options → Remote Web Server → Run** (port **8085**), and **Options → Run On Windows Startup**.
 
 ## Use
 
@@ -60,7 +79,7 @@ The release is self-contained, so you don't need to install .NET.
   ```powershell
   powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\PcDashboard\uninstall.ps1"
   ```
-  Add `-RemoveSettings` to also delete the settings.
+  Add `-RemoveSettings` to also delete the settings. LibreHardwareMonitor stays installed; the uninstaller removes only the firewall rule and startup task it added (one UAC prompt). Add `-RemoveLhm` to also uninstall LHM (if winget installed it); the PawnIO driver stays, since other tools use it.
 
 ## Configure
 
@@ -137,7 +156,7 @@ The workflow then attaches `PcDashboard-win-x64.zip` to a GitHub Release. It use
 ## Troubleshooting
 
 - **Strip shows "Node.js was not found":** install Node, then choose **Reload** from the tray.
-- **No temperatures:** check that LibreHardwareMonitor is running as admin with its web server on 8085.
+- **No temperatures ("temps off"):** re-run `install.ps1`; it starts LibreHardwareMonitor and fixes its settings. Check that LHM's tray icon is there and that <http://127.0.0.1:8085/data.json> opens.
 - **Space stays reserved after a crash:** start the app and exit it from the tray, or sign out and back in.
 - **Errors:** see `%LOCALAPPDATA%\PcDashboard\error.log`.
 

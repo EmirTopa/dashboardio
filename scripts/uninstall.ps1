@@ -3,8 +3,13 @@
   Removes PC Dashboard for the current user.
 .PARAMETER RemoveSettings
   Also delete %LOCALAPPDATA%\PcDashboard (config.json, error.log, WebView2 cache).
+.PARAMETER RemoveLhm
+  Also stop and uninstall LibreHardwareMonitor (only if winget installed it). By default LHM stays installed;
+  only the firewall rule and the startup task that install.ps1 created are removed (one UAC prompt).
+.PARAMETER NoLhm
+  Leave everything LibreHardwareMonitor-related alone.
 #>
-param([switch]$RemoveSettings)
+param([switch]$RemoveSettings, [switch]$RemoveLhm, [switch]$NoLhm)
 
 $ErrorActionPreference = 'Stop'
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\PcDashboard'
@@ -22,6 +27,10 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 if (Test-Path $startup) { Remove-Item $startup -Force }
+$lhm = Join-Path $PSScriptRoot 'lhm.ps1'
+if (-not $NoLhm -and (Test-Path $lhm)) {
+    try { & $lhm -Uninstall -RemoveLhm:$RemoveLhm } catch { Write-Warning "LibreHardwareMonitor cleanup failed: $($_.Exception.Message)" }
+}
 # Safe even when this script runs from $dest: PowerShell has already loaded it.
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 if ($RemoveSettings -and (Test-Path $data)) { Remove-Item $data -Recurse -Force }

@@ -285,7 +285,7 @@
     var hw = d.hw || {}, cpu = hw.cpu || {}, gpu = hw.gpu || {}, ram = hw.ram || {};
     var cc = $('#cpu'), gc = $('#gpu'), rc = $('#ram');
     $('#host').textContent = d.host || 'PC';
-    $('#up').textContent = (hw.source === 'lhm' ? '' : 'basic sensors · ') + 'up ' + Math.floor(d.uptime / 86400) + 'd ' + Math.floor(d.uptime % 86400 / 3600) + 'h';
+    $('#up').textContent = (hw.source === 'lhm' ? '' : 'temps off — LHM not running · ') + 'up ' + Math.floor(d.uptime / 86400) + 'd ' + Math.floor(d.uptime % 86400 / 3600) + 'h';
 
     setRing(rings.cpu, cpu.load);
     setK(cc, 'name', (cpu.name || '').replace(/\s+\d+-Core Processor/i, ''));
