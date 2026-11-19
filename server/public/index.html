@@ -13,7 +13,7 @@
     --claude: #e8916b; --codex: #8fb3ff;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { font-size: 2.6vh; font-size: min(2.6vh, 1.5vw); background: var(--bg); height: 100%; }
+  html { font-size: 2.6vh; font-size: min(2.6vh, 1.5vw); /* initial only; fitLayout() sets the real size */ background: var(--bg); height: 100%; }
   body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
          height: 100%; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; padding: 1.6vh 1.6vh 1.6vh; -webkit-user-select: none; user-select: none; }
   ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: transparent; }
@@ -98,28 +98,22 @@
   .drives .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stale { position: fixed; left: 50%; bottom: 2vh; transform: translateX(-50%); background: #3a1d1d; color: #ffb4b0; border: 1px solid #6b2d2d;
            padding: .35rem .8rem; border-radius: 1rem; font-size: .8rem; display: none; }
-  @media (orientation: portrait) {
-    html { font-size: 3vw; }
-    .grid { grid-template-columns: repeat(2, 1fr); }
-    .sess { grid-template-columns: 1fr; }
-    .ring { width: 9rem; height: 9rem; }
-    .main { flex-direction: column; justify-content: center; }
-    .main > * + * { margin-left: 0; margin-top: .5rem; }
-    .kv { flex: none; width: 100%; }
-    #ram .drives { margin-top: .4rem; }
-  }
-  /* shorter portrait boxes (e.g. the 640x1032 desktop strip): ring beside values, content-sized rows */
-  @media (orientation: portrait) and (min-aspect-ratio: 11/20) {
-    html { font-size: 2.4vw; }
-    .main { flex-direction: row; justify-content: flex-start; margin-top: .4rem; }
-    .main > * + * { margin-left: .7rem; margin-top: 0; }
-    .ring { width: 5.2rem; height: 5.2rem; }
-    .ring .v { font-size: 1.5rem; } .ring .v small { font-size: .7rem; }
-    .kv { flex: 1; width: auto; font-size: .95rem; grid-gap: .2rem .5rem; }
-    .bigtemp { font-size: 1.2rem; }
-    canvas.spark { height: 2rem; }
-    .ramnums { font-size: 2rem; }
-  }
+  /* Layout modes, picked by fitLayout() in the script: m-wide (6 columns, the default above),
+     m-narrow (2 columns, ring beside values) and m-stack (2 columns, ring above values, for very thin strips). */
+  body.m-narrow .grid, body.m-stack .grid { grid-template-columns: repeat(2, 1fr); }
+  body.m-narrow .sess, body.m-stack .sess, body.m-row .sess { grid-template-columns: 1fr; }
+  body.m-narrow #ram .drives, body.m-stack #ram .drives { margin-top: .4rem; }
+  body.m-stack .ring { width: 9rem; height: 9rem; }
+  body.m-stack .main { flex-direction: column; justify-content: center; }
+  body.m-stack .main > * + * { margin-left: 0; margin-top: .5rem; }
+  body.m-stack .kv { flex: none; width: 100%; }
+  body.m-narrow .main { flex-direction: row; justify-content: flex-start; margin-top: .4rem; }
+  body.m-narrow .ring { width: 5.2rem; height: 5.2rem; }
+  body.m-narrow .ring .v { font-size: 1.5rem; } body.m-narrow .ring .v small { font-size: .7rem; }
+  body.m-narrow .kv { font-size: .95rem; grid-gap: .2rem .5rem; }
+  body.m-narrow .bigtemp { font-size: 1.2rem; }
+  body.m-narrow canvas.spark { height: 2rem; }
+  body.m-narrow .ramnums { font-size: 2rem; }
 </style>
 </head>
 <body>
@@ -247,7 +241,7 @@
   function spark(canvas, load, temp, color) {
     var dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     var c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     var step = w / (HIST - 1);
     function path(arr, lo, hi) {
@@ -318,9 +312,7 @@
     push(hist.cpu, cpu.load); push(hist.cpuT, cpu.temp);
     push(hist.gpu, gpu.load); push(hist.gpuT, gpu.temp);
     push(hist.ram, ram.load);
-    spark($('[data-spark="cpu"]'), hist.cpu, hist.cpuT, '--cpu');
-    spark($('[data-spark="gpu"]'), hist.gpu, hist.gpuT, '--gpu');
-    spark($('[data-spark="ram"]'), hist.ram, null, '--ram');
+    drawSparks();
 
     var cl = d.claude || {}, clc = $('#claude'), lim = cl.limits;
     limitRow(clc, '5', lim && lim.fiveHour);
@@ -340,6 +332,15 @@
     setK(cxc, 't5', tok(xt.fiveHour)); setK(cxc, 'tday', tok(xt.today)); setK(cxc, 'tweek', tok(xt.week));
 
     renderSessions(d.sessions || []);
+    // Refit when the amount of content changed or it no longer fits (not on every tick, so the font doesn't jitter).
+    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError].join();
+    if (sig !== contentSig || !fits()) { contentSig = sig; fitLayout(); }
+  }
+  var contentSig = '';
+  function drawSparks() {
+    spark($('[data-spark="cpu"]'), hist.cpu, hist.cpuT, '--cpu');
+    spark($('[data-spark="gpu"]'), hist.gpu, hist.gpuT, '--gpu');
+    spark($('[data-spark="ram"]'), hist.ram, null, '--ram');
   }
   var STATE_LABEL = { working: 'working', yours: 'your turn', blocked: 'needs you?', idle: 'idle' };
   function dur(ms) {
@@ -383,16 +384,73 @@
   function toggleIn(a, x) { var i = a.indexOf(x); if (i >= 0) a.splice(i, 1); else a.push(x); }
   function visible(id) { return editing || !has(layout.hidden, id); }
 
-  // Columns: 6 when wide, 2 when tall. Cards of a kind share their row evenly, so hiding one widens the others.
+  // Layout modes. wide: 6 columns, cards of a kind share a row evenly (hiding one widens the others).
+  // narrow/stack: 2 columns, CPU and GPU side by side. row: every card in one row (short top/bottom strips).
+  var MODES = ['wide', 'narrow', 'stack', 'row'], mode = 'wide';
   function applySpans() {
-    var portrait = window.matchMedia('(orientation: portrait)').matches;
     var small = ['cpu', 'gpu', 'ram'].filter(visible), mid = ['claude', 'codex'].filter(visible);
+    var shown = CARDS.filter(visible);
+    MODES.forEach(function (m) { document.body.classList.toggle('m-' + m, m === mode); });
+    grid.style.gridTemplateColumns = mode === 'row' ? 'repeat(' + Math.max(1, shown.length) + ', 1fr)' : '';
     CARDS.forEach(function (id) {
       var span;
-      if (portrait) span = (id === 'cpu' || id === 'gpu') && visible('cpu') && visible('gpu') ? 1 : 2;
+      if (mode === 'row') span = 1;
+      else if (mode !== 'wide') span = (id === 'cpu' || id === 'gpu') && visible('cpu') && visible('gpu') ? 1 : 2;
       else span = has(small, id) ? 6 / small.length : has(mid, id) ? 6 / mid.length : 6;
       document.getElementById(id).style.gridColumn = 'span ' + span;
     });
+  }
+
+  // Auto-fit: pick the layout mode and the largest root font size at which everything fits the window
+  // with no scrolling and nothing cut off. The body only scrolls if nothing fits even at the minimum size.
+  var MIN_FONT = 9;
+  function fontCap(m) {
+    var vw = innerWidth / 100, vh = innerHeight / 100;
+    return Math.min(2.6 * vh, (m === 'wide' || m === 'row' ? 1.5 : m === 'narrow' ? 2.4 : 3) * vw);
+  }
+  function setFont(px) { document.documentElement.style.fontSize = px + 'px'; }
+  function overflowBy() {
+    var b = document.body, worst = Math.max(0, b.scrollHeight - b.clientHeight);
+    Array.prototype.forEach.call(grid.children, function (c) {
+      if (!c.offsetParent) return; // hidden card
+      worst = Math.max(worst, c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight);
+    });
+    return worst;
+  }
+  function fits() { return overflowBy() <= 1; }
+  function fitLayout() {
+    var body = document.body, best = null;
+    body.style.overflowY = 'hidden'; // no scrollbar while measuring, so every trial sees the same width
+    MODES.forEach(function (m) {
+      mode = m; applySpans();
+      var lo = MIN_FONT, hi = Math.max(MIN_FONT, fontCap(m)), font;
+      setFont(hi);
+      if (fits()) font = hi;
+      else {
+        setFont(lo);
+        if (fits()) {
+          for (var i = 0; i < 8 && hi - lo > 0.25; i++) {
+            var mid = (lo + hi) / 2; setFont(mid);
+            if (fits()) lo = mid; else hi = mid;
+          }
+        }
+        font = lo;
+      }
+      setFont(font);
+      var over = overflowBy();
+      // Prefer anything that fits; among those the biggest font; otherwise the least overflow at the minimum.
+      if (!best || (over <= 1 && (best.over > 1 || font > best.font + 0.25)) || (over > 1 && best.over > 1 && over < best.over))
+        best = { mode: m, font: font, over: over };
+    });
+    mode = best.mode; applySpans(); setFont(best.font);
+    body.style.overflowY = fits() ? 'hidden' : '';
+    drawSparks();
+  }
+  var fitQueued = false;
+  function queueFit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(function () { fitQueued = false; fitLayout(); });
   }
   function applyLayout() {
     var order = layout.order.filter(function (id) { return has(CARDS, id); });
@@ -407,7 +465,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-item]'), function (el) {
       el.classList.toggle('item-hidden', has(layout.hiddenItems, el.getAttribute('data-item')));
     });
-    applySpans();
+    fitLayout();
   }
   function loadLayout() {
     var x = new XMLHttpRequest();
@@ -438,7 +496,7 @@
   function setEditing(on) {
     editing = on;
     document.body.classList.toggle('editing', on);
-    applySpans();
+    fitLayout();
     renderEditbar();
   }
 
@@ -520,7 +578,7 @@
   $('#gear').addEventListener('click', function (e) { e.stopPropagation(); setEditing(!editing); });
   $('#done').addEventListener('click', function () { setEditing(false); });
   $('#reset').addEventListener('click', function () { layout = { order: CARDS.slice(), hidden: [], hiddenItems: [] }; changed(); });
-  window.addEventListener('resize', applySpans);
+  window.addEventListener('resize', queueFit);
   applyLayout();
   loadLayout();
   if (host) host.postMessage({ type: 'hello' });
