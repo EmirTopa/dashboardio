@@ -1,0 +1,139 @@
+# PC Dashboard
+
+A live PC stats and AI-usage strip for Windows. It docks to one edge of a monitor and reserves that space like the taskbar does, so maximized windows stay out of it.
+
+It shows:
+- **Hardware:** CPU, GPU, RAM, and drives (load, temperatures, power, clocks).
+- **Claude Code:** 5-hour and weekly limits, token totals, active sessions.
+- **Codex:** 5-hour and weekly limits, token totals, active sessions.
+
+It has two parts:
+- **`server/`:** a dependency-free Node.js server (`/api/stats` plus a single-file web UI) on `http://127.0.0.1:8787`.
+- **`src/PcDashboard/`:** a small .NET WinForms app. It docks a WebView2 strip, starts the server for you, and lives in the tray.
+
+## Install
+
+### 1. Prerequisites
+
+| What | Why | How |
+|---|---|---|
+| Windows 10/11 x64 | — | — |
+| [Node.js](https://nodejs.org) LTS | runs the stats server | `winget install OpenJS.NodeJS.LTS` |
+| WebView2 Runtime | renders the strip (preinstalled on Windows 11) | `winget install Microsoft.EdgeWebView2Runtime` |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases) *(optional)* | temperatures, power, clocks | see step 3 |
+
+Without LibreHardwareMonitor you still get CPU load, RAM, and NVIDIA GPU stats (via `nvidia-smi`).
+
+### 2. Install the app
+
+1. Download `PcDashboard-win-x64.zip` from [Releases](../../releases) and extract it.
+2. In the extracted folder, run:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+The script:
+- Installs to `%LOCALAPPDATA%\Programs\PcDashboard`. No admin needed.
+- Adds a Startup shortcut. Pass `-NoAutostart` to skip it.
+- Starts the app.
+
+The release is self-contained, so you don't need to install .NET.
+
+### 3. LibreHardwareMonitor (optional)
+
+1. Run `LibreHardwareMonitor.exe` as administrator.
+2. Turn on **Options → Remote Web Server → Run**. Keep the port at **8085**.
+3. Turn on **Options → Run On Windows Startup**.
+
+> **Note:** LHM's web server listens on your network, not only on localhost. If you don't want that, block port 8085 for inbound traffic in Windows Firewall.
+
+## Use
+
+- **Tray icon:** Reload, Open settings file, Width, and Exit. Exit frees the reserved space.
+- **Browser:** the same dashboard is at <http://127.0.0.1:8787>.
+- **Uninstall:**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\PcDashboard\uninstall.ps1"
+  ```
+  Add `-RemoveSettings` to also delete the settings.
+
+## Configure
+
+The settings file is `%LOCALAPPDATA%\PcDashboard\config.json`. It is created on first run; open it from the tray. Restart the app after editing it.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Edge` | `left` | `left`, `right`, `top`, `bottom` |
+| `Width` | `640` | strip size in physical pixels |
+| `Monitor` | `""` | e.g. `\\.\DISPLAY2`; empty = first non-primary monitor, or the only one |
+| `StartServer` | `true` | start the bundled server if nothing is listening on `ServerPort` |
+| `NodePath` | `""` | empty = find `node.exe` on PATH |
+| `ServerScript` | `""` | empty = `server\server.js` next to the exe |
+| `ServerPort` | `8787` | if you change it, change the port in `Url` too |
+| `Url` | `http://127.0.0.1:8787/?embed=1` | page shown in the strip |
+
+Server environment variables, for running `server.js` yourself:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | HTTP port |
+| `HOST` | `127.0.0.1` | set `0.0.0.0` to view from another device on your LAN (exposes session titles and folder names; open the port in your firewall yourself) |
+| `LHM_URL` | `http://127.0.0.1:8085/data.json` | LibreHardwareMonitor endpoint |
+| `CLAUDE_USER_AGENT` | `claude-code/2.1.34` | User-Agent for the Claude usage request |
+
+## Privacy and credentials
+
+**No credentials are stored in this repo or in the app's settings.** Everything is read locally at runtime from your own machine:
+
+- **Claude Code limits:** the server reads your existing Claude Code login from `~/.claude/.credentials.json`.
+  - It sends that token only to `api.anthropic.com/api/oauth/usage`.
+  - It never refreshes, stores, logs, or returns the token to the browser.
+  - If the login is expired, the dashboard shows "login stale". Run `claude` once to refresh it.
+- **Token totals and sessions:** read from `~/.claude/projects/**.jsonl` and `~/.codex/sessions/**.jsonl`.
+  - Only numbers, session titles, folder names, and states are returned.
+  - Message text is never returned.
+- **Bind address:** the server binds to `127.0.0.1` by default.
+
+> **Note:** the Claude usage endpoint is **unofficial and undocumented**. It may change or break at any time. Everything else keeps working if it does.
+
+## Build from source
+
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer (`winget install Microsoft.DotNet.SDK.8`).
+
+1. Clone and build:
+   ```powershell
+   git clone https://github.com/EmirTopa/dashboardio.git
+   cd dashboardio
+   .\scripts\build.ps1
+   ```
+   The output goes to `dist\PcDashboard`. Pass `-FrameworkDependent` for a small build that needs the .NET 8 Desktop Runtime.
+2. Install the build:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\dist\PcDashboard\install.ps1
+   ```
+
+UI-only development, without the app:
+```powershell
+node server\server.js
+```
+Then open <http://127.0.0.1:8787>. The page reloads itself when `index.html` changes.
+
+### Releases
+
+The GitHub Actions workflow builds the app on every push. To publish a release:
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+The workflow then attaches `PcDashboard-win-x64.zip` to a GitHub Release. It uses only the built-in `GITHUB_TOKEN`; no secrets need to be configured.
+
+## Troubleshooting
+
+- **Strip shows "Node.js was not found":** install Node, then choose **Reload** from the tray.
+- **No temperatures:** check that LibreHardwareMonitor is running as admin with its web server on 8085.
+- **Space stays reserved after a crash:** start the app and exit it from the tray, or sign out and back in.
+- **Errors:** see `%LOCALAPPDATA%\PcDashboard\error.log`.
+
+## License
+
+[MIT](LICENSE)

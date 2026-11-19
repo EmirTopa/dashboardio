@@ -1,0 +1,26 @@
+# Build output
+dist/
+bin/
+obj/
+*.zip
+
+# Optional repo-local .NET SDK (scripts/build.ps1 uses it if present)
+.dotnet/
+
+# Runtime logs
+*.log
+*.err
+
+# Never commit credentials or local settings
+.env
+.env.*
+config.json
+*.credentials.json
+
+# Editors / OS
+.vs/
+.vscode/
+.idea/
+*.user
+Thumbs.db
+.DS_Store

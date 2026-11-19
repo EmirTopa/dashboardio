@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<title>PC Stats</title>
+<style>
+  :root {
+    --bg: #0b0d10; --card: #14181d; --line: #232a32; --text: #e6e9ee; --dim: #8a94a3; --faint: #4a5361;
+    --ok: #3ccf91; --warn: #f2b84b; --hot: #ff5f56; --cpu: #5aa9ff; --gpu: #7ee36b; --ram: #c792ea;
+    --claude: #e8916b; --codex: #8fb3ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 2.6vh; background: var(--bg); height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+         height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: 1.6vh 1.6vh 1.6vh; -webkit-user-select: none; user-select: none; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; padding: 0 .4rem .5rem; }
+  .clock { font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .meta { color: var(--dim); font-size: .8rem; text-align: right; }
+  .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--faint); margin-left: .35rem; vertical-align: middle; }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--hot); }
+  .grid { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: 1fr auto auto; gap: 1.2vh; min-height: 0; }
+  .s6 { grid-column: span 6; }
+  .sess { display: grid; grid-template-columns: 1fr 1fr; grid-column-gap: 1.6rem; margin-top: .35rem; }
+  .si { display: flex; align-items: center; font-size: 1rem; padding: .22rem 0; min-width: 0; border-top: 1px solid var(--line); }
+  .si > * + * { margin-left: .6rem; }
+  .si .sd { width: .7rem; height: .7rem; border-radius: 50%; flex: none; }
+  .si .tl { flex: none; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; width: 3.6rem; }
+  .si .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .si .tt small { color: var(--faint); margin-left: .4rem; }
+  .si .st { flex: none; font-weight: 600; }
+  .si .du { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; width: 4.2rem; text-align: right; }
+  .st-working .sd { background: var(--ok); animation: pulse 1.4s ease-in-out infinite; } .st-working .st { color: var(--ok); }
+  .st-yours .sd { background: var(--warn); } .st-yours .st { color: var(--warn); }
+  .st-blocked .sd { background: var(--hot); animation: pulse .8s ease-in-out infinite; } .st-blocked .st { color: var(--hot); }
+  .st-idle .sd { background: var(--faint); } .st-idle .st, .st-idle .tt { color: var(--faint); }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .sempty { color: var(--faint); font-size: .95rem; padding: .3rem 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: .7rem .8rem; min-width: 0; min-height: 0;
+          display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  .s2 { grid-column: span 2; } .s3 { grid-column: span 3; }
+  .h { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .h b { color: var(--text); font-weight: 600; }
+  .h .sub { text-transform: none; letter-spacing: 0; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; text-align: right; }
+  .main { display: flex; align-items: center; flex: 1; min-height: 0; }
+  .main > * + * { margin-left: .7rem; }
+  .ring { width: 6.6rem; height: 6.6rem; flex: none; position: relative; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .v { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ring .v small { font-size: 1rem; color: var(--dim); font-weight: 500; margin-left: .05rem; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: .3rem .7rem; font-size: 1.05rem; flex: 1; align-content: center; min-width: 0; }
+  .kv span { color: var(--dim); } .kv b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  canvas.spark { width: 100%; height: 2.6rem; display: block; margin-top: .3rem; }
+  .bigtemp { font-size: 1.55rem; }
+  .bar { height: 1.1rem; background: #0d1014; border: 1px solid var(--line); border-radius: .4rem; overflow: hidden; margin: .2rem 0 .1rem; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: .4rem; transition: width .6s ease; }
+  .lim { margin-top: .2rem; }
+  .lim .bar { height: .85rem; }
+  .lim .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 1rem; color: var(--dim); }
+  .lim .row b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.3rem; margin-left: .3rem; }
+  .lim .row em { font-style: normal; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .tok > * + * { margin-left: 1.4rem; }
+  .tok { display: flex; margin-top: auto; font-size: .85rem; color: var(--dim); padding-top: .45rem; line-height: 1.2; }
+  .tok b { color: var(--text); font-size: 1.2rem; font-variant-numeric: tabular-nums; display: block; font-weight: 600; }
+  .note { font-size: .7rem; color: var(--faint); margin-top: .2rem; }
+  .ramnums { font-size: 2.4rem; margin-top: .3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ramnums small { font-size: 1.05rem; color: var(--dim); font-weight: 500; }
+  .drives { margin-top: auto; font-size: .9rem; color: var(--dim); display: grid; grid-template-columns: 1fr auto auto; gap: .1rem .5rem; }
+  .drives b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+  .drives .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stale { position: fixed; left: 50%; bottom: 2vh; transform: translateX(-50%); background: #3a1d1d; color: #ffb4b0; border: 1px solid #6b2d2d;
+           padding: .35rem .8rem; border-radius: 1rem; font-size: .8rem; display: none; }
+  @media (orientation: portrait) {
+    html { font-size: 3vw; }
+    .grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: 1.5fr auto 1fr 1fr auto; }
+    .s2 { grid-column: span 1; }
+    .s3, .s6, .ramcard { grid-column: span 2; }
+    .sess { grid-template-columns: 1fr; }
+    .ring { width: 9rem; height: 9rem; }
+    .main { flex-direction: column; justify-content: center; }
+    .main > * + * { margin-left: 0; margin-top: .5rem; }
+    .kv { flex: none; width: 100%; }
+    .ramcard .drives { margin-top: .4rem; }
+  }
+  /* shorter portrait boxes (e.g. the 640x1032 desktop strip): ring beside values, content-sized rows */
+  @media (orientation: portrait) and (min-aspect-ratio: 11/20) {
+    html { font-size: 2.4vw; }
+    /* AI usage cards size to their content (token row never clipped); the sessions list takes what's left */
+    .grid { grid-template-rows: auto auto auto auto 1fr; }
+    .main { flex-direction: row; justify-content: flex-start; margin-top: .4rem; }
+    .main > * + * { margin-left: .7rem; margin-top: 0; }
+    .ring { width: 5.2rem; height: 5.2rem; }
+    .ring .v { font-size: 1.5rem; } .ring .v small { font-size: .7rem; }
+    .kv { flex: 1; width: auto; font-size: .95rem; grid-gap: .2rem .5rem; }
+    .bigtemp { font-size: 1.2rem; }
+    canvas.spark { height: 2rem; }
+    .ramnums { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="clock" id="clock">--:--</div>
+    <div class="meta"><span id="host">PC</span><span class="dot" id="dot"></span><br><span id="up"></span></div>
+  </div>
+  <div class="grid">
+    <section class="card s2" id="cpu">
+      <div class="h"><b>CPU</b><span class="sub" data-k="name"></span></div>
+      <div class="main">
+        <div class="ring" data-ring="cpu"></div>
+        <div class="kv">
+          <span>Temp</span><b class="bigtemp" data-k="temp">–</b>
+          <span>Clock</span><b data-k="clock">–</b>
+          <span>Power</span><b data-k="power">–</b>
+        </div>
+      </div>
+      <canvas class="spark" data-spark="cpu"></canvas>
+    </section>
+    <section class="card s2" id="gpu">
+      <div class="h"><b>GPU</b><span class="sub" data-k="name"></span></div>
+      <div class="main">
+        <div class="ring" data-ring="gpu"></div>
+        <div class="kv">
+          <span>Temp</span><b class="bigtemp" data-k="temp">–</b>
+          <span>VRAM</span><b data-k="vram">–</b>
+          <span>Power</span><b data-k="power">–</b>
+          <span>Fan</span><b data-k="fan">–</b>
+        </div>
+      </div>
+      <canvas class="spark" data-spark="gpu"></canvas>
+    </section>
+    <section class="card s2 ramcard" id="ram">
+      <div class="h"><b>Memory</b><span class="sub" data-k="pct"></span></div>
+      <div class="ramnums" data-k="nums">–</div>
+      <div class="bar"><i data-bar="ram" style="background:var(--ram)"></i></div>
+      <canvas class="spark" data-spark="ram"></canvas>
+      <div class="drives" data-k="drives"></div>
+    </section>
+    <section class="card s3" id="claude">
+      <div class="h"><b style="color:var(--claude)">Claude Code</b><span class="sub" data-k="status"></span></div>
+      <div class="lim"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--claude)"></i></div></div>
+      <div class="lim"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--claude)"></i></div></div>
+      <div class="tok">
+        <div><b data-k="t5">–</b>tokens 5h</div>
+        <div><b data-k="tday">–</b>today</div>
+        <div><b data-k="tout">–</b>output today</div>
+        <div><b data-k="msgs">–</b>msgs today</div>
+      </div>
+    </section>
+    <section class="card s3" id="codex">
+      <div class="h"><b style="color:var(--codex)">Codex</b><span class="sub" data-k="status"></span></div>
+      <div class="lim"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--codex)"></i></div></div>
+      <div class="lim"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--codex)"></i></div></div>
+      <div class="tok">
+        <div><b data-k="t5">–</b>tokens 5h</div>
+        <div><b data-k="tday">–</b>today</div>
+        <div><b data-k="tweek">–</b>7 days</div>
+      </div>
+    </section>
+    <section class="card s6" id="sessions">
+      <div class="h"><b>Active AI sessions</b><span class="sub" data-k="ssum"></span></div>
+      <div class="sess" data-k="slist"></div>
+    </section>
+  </div>
+  <div class="stale" id="stale">PC not reachable</div>
+
+<script>
+(function () {
+  'use strict';
+  var POLL_MS = 2000, HIST = 90;
+  var hist = { cpu: [], gpu: [], ram: [], cpuT: [], gpuT: [] };
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function setK(card, k, v) { var el = $('[data-k="' + k + '"]', card); if (el) el.textContent = v; return el; }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function f0(v, unit) { return isNum(v) ? Math.round(v) + (unit || '') : '–'; }
+  function f1(v, unit) { return isNum(v) ? (Math.round(v * 10) / 10).toFixed(1) + (unit || '') : '–'; }
+  function tempColor(t, warn, hot) { return !isNum(t) ? 'var(--text)' : t >= hot ? 'var(--hot)' : t >= warn ? 'var(--warn)' : 'var(--ok)'; }
+  function pctColor(p) { return p >= 90 ? 'var(--hot)' : p >= 70 ? 'var(--warn)' : null; }
+  function tok(n) {
+    if (!isNum(n)) return '–';
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'k';
+    return String(n);
+  }
+  function until(ts) {
+    if (!isNum(ts)) return '';
+    var s = Math.max(0, Math.round((ts - Date.now()) / 1000));
+    var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    var when = new Date(ts);
+    var hm = pad(when.getHours()) + ':' + pad(when.getMinutes());
+    if (d > 0) return 'resets ' + ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][when.getDay()] + ' ' + hm + ' (' + d + 'd ' + h + 'h)';
+    return 'resets ' + hm + ' (' + (h ? h + 'h ' : '') + m + 'm)';
+  }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  // ring gauges
+  var rings = {};
+  function makeRing(el, color) {
+    var R = 42, C = 2 * Math.PI * R;
+    el.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#0d1014" stroke-width="10"/>' +
+      '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 ' + C + '" style="transition:stroke-dasharray .6s ease"/></svg>' +
+      '<div class="v">–</div>';
+    return { arc: el.querySelectorAll('circle')[1], v: el.querySelector('.v'), C: C, color: color };
+  }
+  rings.cpu = makeRing($('[data-ring="cpu"]'), 'var(--cpu)');
+  rings.gpu = makeRing($('[data-ring="gpu"]'), 'var(--gpu)');
+  function setRing(r, pct) {
+    var p = isNum(pct) ? Math.max(0, Math.min(100, pct)) : 0;
+    r.arc.setAttribute('stroke-dasharray', (r.C * p / 100) + ' ' + r.C);
+    r.arc.setAttribute('stroke', pctColor(p) || r.color);
+    r.v.innerHTML = isNum(pct) ? Math.round(pct) + '<small>%</small>' : '–';
+  }
+
+  // sparklines: load (filled) + temp (line)
+  function spark(canvas, load, temp, color) {
+    var dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    var c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    var step = w / (HIST - 1);
+    function path(arr, lo, hi) {
+      c.beginPath();
+      var off = HIST - arr.length;
+      for (var i = 0; i < arr.length; i++) {
+        var v = isNum(arr[i]) ? arr[i] : lo;
+        var y = h - 1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (h - 2);
+        if (i === 0) c.moveTo((off + i) * step, y); else c.lineTo((off + i) * step, y);
+      }
+    }
+    var css = getComputedStyle(document.documentElement);
+    var col = css.getPropertyValue(color).trim() || '#5aa9ff';
+    if (load.length > 1) {
+      path(load, 0, 100);
+      c.lineTo(w, h); c.lineTo((HIST - load.length) * step, h); c.closePath();
+      c.fillStyle = col + '33'; c.fill();
+      path(load, 0, 100); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke();
+    }
+    if (temp && temp.length > 1) {
+      path(temp, 25, 95); c.strokeStyle = '#f2b84bcc'; c.lineWidth = 1; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
+    }
+  }
+  function push(arr, v) { arr.push(v); if (arr.length > HIST) arr.shift(); }
+
+  function limitRow(card, sfx, w) {
+    var p = w && isNum(w.pct) ? w.pct : null;
+    setK(card, 'p' + sfx, p === null ? '–' : Math.round(p) + '%');
+    var bar = $('[data-k="b' + sfx + '"]', card);
+    bar.style.width = (p === null ? 0 : Math.max(1, Math.min(100, p))) + '%';
+    bar.style.opacity = p === null ? .3 : 1;
+    setK(card, 'r' + sfx, w ? (w.reset ? 'reset' : until(w.resetsAt)) : '');
+  }
+
+  var uiVersion = null;
+  function render(d) {
+    // reload once when the dashboard file changes on the PC
+    if (d.ui) { if (uiVersion === null) uiVersion = d.ui; else if (d.ui !== uiVersion) { location.reload(); return; } }
+    var hw = d.hw || {}, cpu = hw.cpu || {}, gpu = hw.gpu || {}, ram = hw.ram || {};
+    var cc = $('#cpu'), gc = $('#gpu'), rc = $('#ram');
+    $('#host').textContent = d.host || 'PC';
+    $('#up').textContent = (hw.source === 'lhm' ? '' : 'basic sensors · ') + 'up ' + Math.floor(d.uptime / 86400) + 'd ' + Math.floor(d.uptime % 86400 / 3600) + 'h';
+
+    setRing(rings.cpu, cpu.load);
+    setK(cc, 'name', (cpu.name || '').replace(/\s+\d+-Core Processor/i, ''));
+    var t = setK(cc, 'temp', f1(cpu.temp, '°C')); t.style.color = tempColor(cpu.temp, 75, 85);
+    setK(cc, 'clock', isNum(cpu.clock) ? (cpu.clock / 1000).toFixed(2) + ' GHz' : '–');
+    setK(cc, 'power', f0(cpu.power, ' W'));
+
+    setRing(rings.gpu, gpu.load);
+    setK(gc, 'name', (gpu.name || '').replace(/^NVIDIA\s+(GeForce\s+)?/i, ''));
+    t = setK(gc, 'temp', f0(gpu.temp, '°C') + (isNum(gpu.hotspot) ? ' / ' + f0(gpu.hotspot, '°') : '')); t.style.color = tempColor(gpu.temp, 75, 83);
+    setK(gc, 'vram', isNum(gpu.memUsed) && isNum(gpu.memTotal) ? (gpu.memUsed / 1024).toFixed(1) + ' / ' + Math.round(gpu.memTotal / 1024) + ' GB' : '–');
+    setK(gc, 'power', f0(gpu.power, ' W'));
+    setK(gc, 'fan', f0(gpu.fan, '%'));
+
+    $('[data-k="nums"]', rc).innerHTML = isNum(ram.used) ? ram.used.toFixed(1) + '<small> / ' + Math.round(ram.total) + ' GB</small>' : '–';
+    setK(rc, 'pct', f0(ram.load, '% used'));
+    var rb = $('[data-bar="ram"]'); rb.style.width = (isNum(ram.load) ? ram.load : 0) + '%'; rb.style.background = pctColor(ram.load || 0) || 'var(--ram)';
+    var dr = $('[data-k="drives"]', rc), html = '';
+    (hw.drives || []).slice(0, 3).forEach(function (x) {
+      html += '<span class="n">' + esc(x.name) + '</span><b>' + f0(x.temp, '°C') + '</b><b>' + f0(x.used, '%') + '</b>';
+    });
+    dr.innerHTML = html;
+
+    push(hist.cpu, cpu.load); push(hist.cpuT, cpu.temp);
+    push(hist.gpu, gpu.load); push(hist.gpuT, gpu.temp);
+    push(hist.ram, ram.load);
+    spark($('[data-spark="cpu"]'), hist.cpu, hist.cpuT, '--cpu');
+    spark($('[data-spark="gpu"]'), hist.gpu, hist.gpuT, '--gpu');
+    spark($('[data-spark="ram"]'), hist.ram, null, '--ram');
+
+    var cl = d.claude || {}, clc = $('#claude'), lim = cl.limits;
+    limitRow(clc, '5', lim && lim.fiveHour);
+    limitRow(clc, '7', lim && lim.sevenDay);
+    setK(clc, 'status', cl.limitsError ? cl.limitsError : (lim && lim.fetchedAt ? 'updated ' + ago(lim.fetchedAt) : 'loading…'));
+    var ct = cl.tokens || {};
+    setK(clc, 't5', tok(ct.fiveHour && ct.fiveHour.total));
+    setK(clc, 'tday', tok(ct.today && ct.today.total));
+    setK(clc, 'tout', tok(ct.today && ct.today.output));
+    setK(clc, 'msgs', ct.today ? String(ct.today.messages) : '–');
+
+    var cx = d.codex || {}, cxc = $('#codex');
+    limitRow(cxc, '5', cx.fiveHour);
+    limitRow(cxc, '7', cx.weekly);
+    setK(cxc, 'status', cx.limitsAt ? (cx.plan ? cx.plan + ' · ' : '') + 'as of ' + ago(cx.limitsAt) : 'no recent sessions');
+    var xt = cx.tokens || {};
+    setK(cxc, 't5', tok(xt.fiveHour)); setK(cxc, 'tday', tok(xt.today)); setK(cxc, 'tweek', tok(xt.week));
+
+    renderSessions(d.sessions || []);
+  }
+  var STATE_LABEL = { working: 'working', yours: 'your turn', blocked: 'needs you?', idle: 'idle' };
+  function dur(ms) {
+    var m = Math.max(0, Math.round(ms / 60000));
+    return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
+  function renderSessions(list) {
+    var sc = $('#sessions'), MAX = 6, html = '', n = { working: 0, yours: 0, blocked: 0 };
+    list.forEach(function (s) { if (n[s.state] !== undefined) n[s.state]++; });
+    list.slice(0, MAX).forEach(function (s) {
+      var age = s.state === 'working' ? (s.since ? dur(Date.now() - s.since) : '') : dur(Date.now() - s.lastAt) + ' ago';
+      html += '<div class="si st-' + s.state + '"><span class="sd"></span>' +
+        '<span class="tl" style="color:var(--' + (s.tool === 'codex' ? 'codex' : 'claude') + ')">' + (s.tool === 'codex' ? 'Codex' : 'Claude') + '</span>' +
+        '<span class="tt">' + esc(s.title) + (s.folder ? '<small>' + esc(s.folder) + '</small>' : '') + (s.agents ? '<small>+' + s.agents + ' agents</small>' : '') + '</span>' +
+        '<span class="st">' + STATE_LABEL[s.state] + '</span><span class="du">' + age + '</span></div>';
+    });
+    if (list.length > MAX) html += '<div class="sempty">+' + (list.length - MAX) + ' more</div>';
+    $('[data-k="slist"]', sc).innerHTML = html || '<div class="sempty">No sessions in the last hour</div>';
+    var parts = [];
+    if (n.blocked) parts.push(n.blocked + ' need you');
+    if (n.yours) parts.push(n.yours + ' your turn');
+    if (n.working) parts.push(n.working + ' working');
+    setK(sc, 'ssum', parts.join(' · '));
+  }
+  function ago(ts) {
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 90) return s + 's ago';
+    if (s < 5400) return Math.round(s / 60) + 'm ago';
+    if (s < 172800) return Math.round(s / 3600) + 'h ago';
+    return Math.round(s / 86400) + 'd ago';
+  }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  var fails = 0;
+  function poll() {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/stats', true); x.timeout = 5000;
+    x.onload = function () {
+      if (x.status === 200) {
+        try { render(JSON.parse(x.responseText)); fails = 0; } catch (e) { console.error(e); }
+      } else fails++;
+      done();
+    };
+    x.onerror = x.ontimeout = function () { fails++; done(); };
+    x.send();
+  }
+  function done() {
+    $('#dot').className = 'dot ' + (fails ? 'off' : 'on');
+    $('#stale').style.display = fails >= 3 ? 'block' : 'none';
+    setTimeout(poll, POLL_MS);
+  }
+  function tick() {
+    var n = new Date();
+    $('#clock').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes()) + ':' + pad(n.getSeconds());
+  }
+  setInterval(tick, 1000); tick();
+  poll();
+
+  // tap to toggle fullscreen (needs a user gesture)
+  if (!/[?&]embed=1/.test(location.search)) document.addEventListener('click', function () {
+    var de = document.documentElement;
+    var fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fs) { (de.requestFullscreen || de.webkitRequestFullscreen || function () {}).call(de); }
+  });
+})();
+</script>
+</body>
+</html>
