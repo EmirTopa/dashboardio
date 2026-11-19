@@ -329,6 +329,7 @@ if (-not (Get-Process LibreHardwareMonitor -ErrorAction SilentlyContinue)) {
         Write-Step 'Started LibreHardwareMonitor (minimized to the tray).'
     } else {
         Write-Warning 'LHM: not started, because the startup task is missing. Re-run the installer and accept the UAC prompt.'
+        return
     }
 }
 if (Test-LhmWeb 30) { Write-Step "Web server OK: $DataUrl" }
