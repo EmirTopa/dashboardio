@@ -13,16 +13,43 @@
     --claude: #e8916b; --codex: #8fb3ff;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { font-size: 2.6vh; background: var(--bg); height: 100%; }
+  html { font-size: 2.6vh; font-size: min(2.6vh, 1.5vw); background: var(--bg); height: 100%; }
   body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-         height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: 1.6vh 1.6vh 1.6vh; -webkit-user-select: none; user-select: none; }
+         height: 100%; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; padding: 1.6vh 1.6vh 1.6vh; -webkit-user-select: none; user-select: none; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a323c; border-radius: 3px; }
   .top { display: flex; align-items: baseline; justify-content: space-between; padding: 0 .4rem .5rem; }
   .clock { font-size: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   .meta { color: var(--dim); font-size: .8rem; text-align: right; }
   .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--faint); margin-left: .35rem; vertical-align: middle; }
   .dot.on { background: var(--ok); } .dot.off { background: var(--hot); }
-  .grid { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: 1fr auto auto; gap: 1.2vh; min-height: 0; }
-  .s6 { grid-column: span 6; }
+  /* Rows size to content and share any leftover height; column spans are set from JS (see applySpans). */
+  /* Never squeeze below content (that clipped rows and pushed rings over titles): too much content scrolls instead. */
+  .grid { flex: 1 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: auto; grid-auto-flow: row dense;
+          align-content: stretch; gap: 1.2vh; min-height: 0; }
+  /* layout editing */
+  .gear { background: none; border: 0; color: var(--faint); font-size: 1rem; line-height: 1; cursor: pointer; margin-left: .45rem; padding: 0 .1rem; vertical-align: middle; }
+  .gear:hover, body.editing .gear { color: var(--text); }
+  .editbar { display: none; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; background: #1b2128; border: 1px solid var(--line);
+             border-radius: .6rem; padding: .45rem .6rem; margin-bottom: 1.2vh; font-size: .8rem; color: var(--dim); }
+  body.editing .editbar { display: flex; }
+  .editbar .hint { flex-basis: 100%; }
+  .editbar .grp { display: inline-flex; align-items: center; gap: .25rem; }
+  .editbar button { font: inherit; color: var(--text); background: #0d1014; border: 1px solid var(--line); border-radius: .35rem; padding: .15rem .5rem; cursor: pointer; }
+  .editbar button.on { border-color: var(--cpu); color: var(--cpu); }
+  .editbar button.done { background: var(--cpu); border-color: var(--cpu); color: #0b0d10; font-weight: 600; }
+  .handle { display: none; cursor: grab; color: var(--faint); margin-right: .4rem; touch-action: none; }
+  .cvis { display: none; font: inherit; font-size: .75rem; text-transform: none; letter-spacing: 0; color: var(--dim); background: #0d1014;
+          border: 1px solid var(--line); border-radius: .35rem; padding: 0 .45rem; cursor: pointer; }
+  body.editing .handle, body.editing .cvis { display: inline-block; }
+  body.editing .h .sub { display: none; }
+  body.editing .card { outline: 1px dashed var(--faint); outline-offset: -1px; }
+  body.editing .card.dragging { opacity: .55; outline-color: var(--cpu); }
+  body:not(.editing) .card.is-hidden, body:not(.editing) .item-hidden { display: none !important; }
+  body.editing .card.is-hidden { opacity: .35; }
+  body.editing [data-item] { cursor: pointer; }
+  body.editing [data-item]:hover { outline: 1px solid var(--cpu); outline-offset: 1px; }
+  body.editing .item-hidden { opacity: .25; }
   .sess { display: grid; grid-template-columns: 1fr 1fr; grid-column-gap: 1.6rem; margin-top: .35rem; }
   .si { display: flex; align-items: center; font-size: 1rem; padding: .22rem 0; min-width: 0; border-top: 1px solid var(--line); }
   .si > * + * { margin-left: .6rem; }
@@ -40,7 +67,6 @@
   .sempty { color: var(--faint); font-size: .95rem; padding: .3rem 0; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: .7rem .8rem; min-width: 0; min-height: 0;
           display: flex; flex-direction: column; position: relative; overflow: hidden; }
-  .s2 { grid-column: span 2; } .s3 { grid-column: span 3; }
   .h { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
   .h b { color: var(--text); font-weight: 600; }
   .h .sub { text-transform: none; letter-spacing: 0; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; text-align: right; }
@@ -74,21 +100,17 @@
            padding: .35rem .8rem; border-radius: 1rem; font-size: .8rem; display: none; }
   @media (orientation: portrait) {
     html { font-size: 3vw; }
-    .grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: 1.5fr auto 1fr 1fr auto; }
-    .s2 { grid-column: span 1; }
-    .s3, .s6, .ramcard { grid-column: span 2; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
     .sess { grid-template-columns: 1fr; }
     .ring { width: 9rem; height: 9rem; }
     .main { flex-direction: column; justify-content: center; }
     .main > * + * { margin-left: 0; margin-top: .5rem; }
     .kv { flex: none; width: 100%; }
-    .ramcard .drives { margin-top: .4rem; }
+    #ram .drives { margin-top: .4rem; }
   }
   /* shorter portrait boxes (e.g. the 640x1032 desktop strip): ring beside values, content-sized rows */
   @media (orientation: portrait) and (min-aspect-ratio: 11/20) {
     html { font-size: 2.4vw; }
-    /* AI usage cards size to their content (token row never clipped); the sessions list takes what's left */
-    .grid { grid-template-rows: auto auto auto auto 1fr; }
     .main { flex-direction: row; justify-content: flex-start; margin-top: .4rem; }
     .main > * + * { margin-left: .7rem; margin-top: 0; }
     .ring { width: 5.2rem; height: 5.2rem; }
@@ -103,63 +125,69 @@
 <body>
   <div class="top">
     <div class="clock" id="clock">--:--</div>
-    <div class="meta"><span id="host">PC</span><span class="dot" id="dot"></span><br><span id="up"></span></div>
+    <div class="meta"><span id="host">PC</span><span class="dot" id="dot"></span><button class="gear" id="gear" title="Edit layout" aria-label="Edit layout">&#9881;</button><br><span id="up"></span></div>
+  </div>
+  <div class="editbar" id="editbar">
+    <span class="hint">Drag <b>&#10303;</b> to move a card · click a stat to hide or show it</span>
+    <span class="grp" id="sizegrp"></span>
+    <span class="grp" id="edgegrp"></span>
+    <span class="grp"><button id="reset">Reset</button><button class="done" id="done">Done</button></span>
   </div>
   <div class="grid">
-    <section class="card s2" id="cpu">
+    <section class="card" id="cpu">
       <div class="h"><b>CPU</b><span class="sub" data-k="name"></span></div>
       <div class="main">
-        <div class="ring" data-ring="cpu"></div>
+        <div class="ring" data-ring="cpu" data-item="cpu.load"></div>
         <div class="kv">
-          <span>Temp</span><b class="bigtemp" data-k="temp">–</b>
-          <span>Clock</span><b data-k="clock">–</b>
-          <span>Power</span><b data-k="power">–</b>
+          <span data-item="cpu.temp">Temp</span><b class="bigtemp" data-k="temp" data-item="cpu.temp">–</b>
+          <span data-item="cpu.clock">Clock</span><b data-k="clock" data-item="cpu.clock">–</b>
+          <span data-item="cpu.power">Power</span><b data-k="power" data-item="cpu.power">–</b>
         </div>
       </div>
-      <canvas class="spark" data-spark="cpu"></canvas>
+      <canvas class="spark" data-spark="cpu" data-item="cpu.graph"></canvas>
     </section>
-    <section class="card s2" id="gpu">
+    <section class="card" id="gpu">
       <div class="h"><b>GPU</b><span class="sub" data-k="name"></span></div>
       <div class="main">
-        <div class="ring" data-ring="gpu"></div>
+        <div class="ring" data-ring="gpu" data-item="gpu.load"></div>
         <div class="kv">
-          <span>Temp</span><b class="bigtemp" data-k="temp">–</b>
-          <span>VRAM</span><b data-k="vram">–</b>
-          <span>Power</span><b data-k="power">–</b>
-          <span>Fan</span><b data-k="fan">–</b>
+          <span data-item="gpu.temp">Temp</span><b class="bigtemp" data-k="temp" data-item="gpu.temp">–</b>
+          <span data-item="gpu.vram">VRAM</span><b data-k="vram" data-item="gpu.vram">–</b>
+          <span data-item="gpu.power">Power</span><b data-k="power" data-item="gpu.power">–</b>
+          <span data-item="gpu.fan">Fan</span><b data-k="fan" data-item="gpu.fan">–</b>
         </div>
       </div>
-      <canvas class="spark" data-spark="gpu"></canvas>
+      <canvas class="spark" data-spark="gpu" data-item="gpu.graph"></canvas>
     </section>
-    <section class="card s2 ramcard" id="ram">
+    <section class="card" id="ram">
       <div class="h"><b>Memory</b><span class="sub" data-k="pct"></span></div>
       <div class="ramnums" data-k="nums">–</div>
-      <div class="bar"><i data-bar="ram" style="background:var(--ram)"></i></div>
-      <canvas class="spark" data-spark="ram"></canvas>
-      <div class="drives" data-k="drives"></div>
+      <div class="bar" data-item="ram.bar"><i data-bar="ram" style="background:var(--ram)"></i></div>
+      <canvas class="spark" data-spark="ram" data-item="ram.graph"></canvas>
+      <div class="drives" data-k="drives" data-item="ram.drives"></div>
     </section>
-    <section class="card s3" id="claude">
+    <section class="card" id="claude">
       <div class="h"><b style="color:var(--claude)">Claude Code</b><span class="sub" data-k="status"></span></div>
-      <div class="lim"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--claude)"></i></div></div>
-      <div class="lim"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--claude)"></i></div></div>
+      <div class="lim" data-item="claude.5h"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--claude)"></i></div></div>
+      <div class="lim" data-item="claude.week"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--claude)"></i></div></div>
       <div class="tok">
-        <div><b data-k="t5">–</b>tokens 5h</div>
-        <div><b data-k="tday">–</b>today</div>
-        <div><b data-k="tout">–</b>output today</div>
-        <div><b data-k="msgs">–</b>msgs today</div>
+        <div data-item="claude.t5"><b data-k="t5">–</b>tokens 5h</div>
+        <div data-item="claude.tday"><b data-k="tday">–</b>today</div>
+        <div data-item="claude.tout"><b data-k="tout">–</b>output today</div>
+        <div data-item="claude.msgs"><b data-k="msgs">–</b>msgs today</div>
       </div>
     </section>
-    <section class="card s3" id="codex">
+    <section class="card" id="codex">
       <div class="h"><b style="color:var(--codex)">Codex</b><span class="sub" data-k="status"></span></div>
-      <div class="lim"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--codex)"></i></div></div>
-      <div class="lim"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--codex)"></i></div></div>
+      <div class="lim" data-item="codex.5h"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--codex)"></i></div></div>
+      <div class="lim" data-item="codex.week"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--codex)"></i></div></div>
       <div class="tok">
-        <div><b data-k="t5">–</b>tokens 5h</div>
-        <div><b data-k="tday">–</b>today</div>
-        <div><b data-k="tweek">–</b>7 days</div>
+        <div data-item="codex.t5"><b data-k="t5">–</b>tokens 5h</div>
+        <div data-item="codex.tday"><b data-k="tday">–</b>today</div>
+        <div data-item="codex.tweek"><b data-k="tweek">–</b>7 days</div>
       </div>
     </section>
-    <section class="card s6" id="sessions">
+    <section class="card" id="sessions">
       <div class="h"><b>Active AI sessions</b><span class="sub" data-k="ssum"></span></div>
       <div class="sess" data-k="slist"></div>
     </section>
@@ -258,6 +286,8 @@
   function render(d) {
     // reload once when the dashboard file changes on the PC
     if (d.ui) { if (uiVersion === null) uiVersion = d.ui; else if (d.ui !== uiVersion) { location.reload(); return; } }
+    // layout changed from another view (e.g. the browser while the strip is open)
+    if (!editing && !saving && layoutRev !== null && d.layoutRev !== layoutRev) loadLayout();
     var hw = d.hw || {}, cpu = hw.cpu || {}, gpu = hw.gpu || {}, ram = hw.ram || {};
     var cc = $('#cpu'), gc = $('#gpu'), rc = $('#ram');
     $('#host').textContent = d.host || 'PC';
@@ -343,6 +373,158 @@
   }
   function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  // ------------------------------------------------------------ layout: order, hidden cards/stats, edit mode
+  var CARDS = ['cpu', 'gpu', 'ram', 'claude', 'codex', 'sessions'];
+  var layout = { order: CARDS.slice(), hidden: [], hiddenItems: [] };
+  var layoutRev = null, editing = false, saveTimer = null, saving = false;
+  var grid = $('.grid');
+
+  function has(a, x) { return a.indexOf(x) >= 0; }
+  function toggleIn(a, x) { var i = a.indexOf(x); if (i >= 0) a.splice(i, 1); else a.push(x); }
+  function visible(id) { return editing || !has(layout.hidden, id); }
+
+  // Columns: 6 when wide, 2 when tall. Cards of a kind share their row evenly, so hiding one widens the others.
+  function applySpans() {
+    var portrait = window.matchMedia('(orientation: portrait)').matches;
+    var small = ['cpu', 'gpu', 'ram'].filter(visible), mid = ['claude', 'codex'].filter(visible);
+    CARDS.forEach(function (id) {
+      var span;
+      if (portrait) span = (id === 'cpu' || id === 'gpu') && visible('cpu') && visible('gpu') ? 1 : 2;
+      else span = has(small, id) ? 6 / small.length : has(mid, id) ? 6 / mid.length : 6;
+      document.getElementById(id).style.gridColumn = 'span ' + span;
+    });
+  }
+  function applyLayout() {
+    var order = layout.order.filter(function (id) { return has(CARDS, id); });
+    CARDS.forEach(function (id) { if (!has(order, id)) order.push(id); });
+    layout.order = order;
+    order.forEach(function (id) { grid.appendChild(document.getElementById(id)); });
+    CARDS.forEach(function (id) {
+      var card = document.getElementById(id);
+      card.classList.toggle('is-hidden', has(layout.hidden, id));
+      var b = $('.cvis', card); if (b) b.textContent = has(layout.hidden, id) ? 'Show card' : 'Hide card';
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-item]'), function (el) {
+      el.classList.toggle('item-hidden', has(layout.hiddenItems, el.getAttribute('data-item')));
+    });
+    applySpans();
+  }
+  function loadLayout() {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/layout', true);
+    x.onload = function () {
+      if (x.status !== 200 || editing || saving) return;
+      try { var r = JSON.parse(x.responseText); layoutRev = r.rev; if (r.layout) { mergeLayout(r.layout); applyLayout(); } } catch (e) { /* keep */ }
+    };
+    x.send();
+  }
+  function mergeLayout(l) {
+    layout = { order: l.order || CARDS.slice(), hidden: l.hidden || [], hiddenItems: l.hiddenItems || [] };
+  }
+  function saveLayout() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      var x = new XMLHttpRequest();
+      x.open('POST', '/api/layout', true);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.onload = function () { saving = false; try { layoutRev = JSON.parse(x.responseText).rev; } catch (e) { /* ignore */ } };
+      x.onerror = function () { saving = false; };
+      x.send(JSON.stringify(layout));
+    }, 250);
+    saving = true;
+  }
+  function changed() { applyLayout(); saveLayout(); }
+
+  function setEditing(on) {
+    editing = on;
+    document.body.classList.toggle('editing', on);
+    applySpans();
+    renderEditbar();
+  }
+
+  // Card controls added once: drag handle before the title, show/hide button at the end of the header.
+  CARDS.forEach(function (id) {
+    var card = document.getElementById(id), h = $('.h', card);
+    var handle = document.createElement('span'); handle.className = 'handle'; handle.innerHTML = '&#10303;'; handle.title = 'Drag to move';
+    h.firstElementChild.insertBefore(handle, h.firstElementChild.firstChild);
+    var b = document.createElement('button'); b.className = 'cvis';
+    b.addEventListener('click', function (e) { e.stopPropagation(); toggleIn(layout.hidden, id); changed(); });
+    h.appendChild(b);
+    handle.addEventListener('pointerdown', function (e) { startDrag(e, card, handle); });
+  });
+
+  // Pointer-based reordering (no HTML5 drag-and-drop: the desktop strip is a no-activate window).
+  function startDrag(e, card, handle) {
+    if (!editing) return;
+    e.preventDefault();
+    card.classList.add('dragging');
+    function move(ev) {
+      var el = document.elementFromPoint(ev.clientX, ev.clientY);
+      var over = el && el.closest ? el.closest('.card') : null;
+      if (!over || over === card || over.parentNode !== grid) return;
+      var r = over.getBoundingClientRect();
+      var fullRow = r.width > grid.clientWidth * 0.75;
+      var after = fullRow ? ev.clientY > r.top + r.height / 2 : ev.clientX > r.left + r.width / 2;
+      grid.insertBefore(card, after ? over.nextSibling : over);
+    }
+    function up(ev) {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (ev.type === 'pointerup') move(ev);
+      card.classList.remove('dragging');
+      layout.order = Array.prototype.map.call(grid.children, function (c) { return c.id; });
+      changed();
+    }
+    // On window, not the handle: the handle moves with its card mid-drag and can miss the release.
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  // In edit mode, clicking a stat toggles it.
+  document.addEventListener('click', function (e) {
+    if (!editing) return;
+    var el = e.target.closest ? e.target.closest('[data-item]') : null;
+    if (!el) return;
+    e.preventDefault();
+    toggleIn(layout.hiddenItems, el.getAttribute('data-item'));
+    changed();
+  }, true);
+
+  // Desktop app bridge (WebView2): strip size and docking edge live in the app, not the page.
+  var host = window.chrome && window.chrome.webview ? window.chrome.webview : null, hostState = null;
+  if (host) host.addEventListener('message', function (e) {
+    var m = e.data || {};
+    if (m.type === 'host') { hostState = m; renderEditbar(); }
+    else if (m.type === 'edit') setEditing(!editing);
+  });
+  var SIZES = [['1/4', '1/4'], ['1/3', '1/3'], ['1/2', '1/2'], ['2/3', '2/3'], ['1/1', 'Full']];
+  var EDGES = [['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']];
+  function buttons(box, label, list, current, type) {
+    box.innerHTML = '';
+    if (!hostState) return;
+    var l = document.createElement('span'); l.textContent = label; box.appendChild(l);
+    list.forEach(function (o) {
+      var b = document.createElement('button');
+      b.textContent = o[1];
+      if (o[0] === current) b.className = 'on';
+      b.addEventListener('click', function () { host.postMessage({ type: type, value: o[0] }); });
+      box.appendChild(b);
+    });
+  }
+  function renderEditbar() {
+    buttons($('#sizegrp'), 'Size', SIZES, hostState && hostState.size, 'size');
+    buttons($('#edgegrp'), 'Edge', EDGES, hostState && hostState.edge, 'edge');
+  }
+  $('#gear').addEventListener('click', function (e) { e.stopPropagation(); setEditing(!editing); });
+  $('#done').addEventListener('click', function () { setEditing(false); });
+  $('#reset').addEventListener('click', function () { layout = { order: CARDS.slice(), hidden: [], hiddenItems: [] }; changed(); });
+  window.addEventListener('resize', applySpans);
+  applyLayout();
+  loadLayout();
+  if (host) host.postMessage({ type: 'hello' });
+
   var fails = 0;
   function poll() {
     var x = new XMLHttpRequest();
@@ -369,7 +551,8 @@
   poll();
 
   // tap to toggle fullscreen (needs a user gesture)
-  if (!/[?&]embed=1/.test(location.search)) document.addEventListener('click', function () {
+  if (!/[?&]embed=1/.test(location.search)) document.addEventListener('click', function (e) {
+    if (editing || (e.target.closest && e.target.closest('.top, .editbar'))) return;
     var de = document.documentElement;
     var fs = document.fullscreenElement || document.webkitFullscreenElement;
     if (!fs) { (de.requestFullscreen || de.webkitRequestFullscreen || function () {}).call(de); }

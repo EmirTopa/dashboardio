@@ -49,7 +49,12 @@ The release is self-contained, so you don't need to install .NET.
 
 ## Use
 
-- **Tray icon:** Reload, Open settings file, Width, and Exit. Exit frees the reserved space.
+- **Edit layout:** click the ⚙ next to the host name, or use **Edit layout** in the tray menu.
+  - Drag a card by its ⠿ handle to reorder.
+  - Click any stat to hide or show it. **Hide card** removes a whole card, and the other cards widen to fill the space.
+  - In the desktop strip, also pick **Size** (1/4, 1/3, 1/2 or 2/3 of the monitor, or Full) and **Edge** (left, right, top, bottom).
+  - The layout is saved to `%LOCALAPPDATA%\PcDashboard\layout.json` and shared between the strip and any browser view.
+- **Tray icon:** Reload, Edit layout, Size, Open settings file, and Exit. Exit frees the reserved space.
 - **Browser:** the same dashboard is at <http://127.0.0.1:8787>.
 - **Uninstall:**
   ```powershell
@@ -64,7 +69,8 @@ The settings file is `%LOCALAPPDATA%\PcDashboard\config.json`. It is created on 
 | Key | Default | Meaning |
 |---|---|---|
 | `Edge` | `left` | `left`, `right`, `top`, `bottom` |
-| `Width` | `640` | strip size in physical pixels |
+| `Size` | `1/3` | share of the monitor: `1/4`, `1/3`, `1/2`, `2/3`, or `1/1` (fills the monitor as a normal window, not reserved). Width for left/right, height for top/bottom |
+| `Width` | `640` | fixed strip size in physical pixels, used only when `Size` is `""` |
 | `Monitor` | `""` | e.g. `\\.\DISPLAY2`; empty = first non-primary monitor, or the only one |
 | `StartServer` | `true` | start the bundled server if nothing is listening on `ServerPort` |
 | `NodePath` | `""` | empty = find `node.exe` on PATH |
@@ -79,6 +85,7 @@ Server environment variables, for running `server.js` yourself:
 | `PORT` | `8787` | HTTP port |
 | `HOST` | `127.0.0.1` | set `0.0.0.0` to view from another device on your LAN (exposes session titles and folder names; open the port in your firewall yourself) |
 | `LHM_URL` | `http://127.0.0.1:8085/data.json` | LibreHardwareMonitor endpoint |
+| `LAYOUT_FILE` | `%LOCALAPPDATA%\PcDashboard\layout.json` | where the card layout is saved |
 | `CLAUDE_USER_AGENT` | `claude-code/2.1.34` | User-Agent for the Claude usage request |
 
 ## Privacy and credentials

@@ -22,6 +22,10 @@ const CLAUDE_UA = process.env.CLAUDE_USER_AGENT || 'claude-code/2.1.34';
 const CLAUDE_DIR = path.join(HOME, '.claude');
 const CODEX_DIR = path.join(HOME, '.codex');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// Dashboard layout (card order, hidden cards/stats), shared by the desktop strip and any browser view.
+const LAYOUT_FILE = process.env.LAYOUT_FILE ||
+  path.join(process.env.LOCALAPPDATA || path.join(HOME, '.config'), 'PcDashboard', 'layout.json');
+const CARD_IDS = ['cpu', 'gpu', 'ram', 'claude', 'codex', 'sessions'];
 
 // ---------------------------------------------------------------- helpers
 function getJson(url, headers, timeoutMs) {
@@ -443,13 +447,56 @@ async function stats() {
   const [hw, usage] = await Promise.all([readHardware(), readUsage()]);
   let ui = 0;
   try { ui = Math.round(fs.statSync(path.join(PUBLIC_DIR, 'index.html')).mtimeMs); } catch (e) { /* missing */ }
-  return Object.assign({ time: Date.now(), host: os.hostname(), uptime: os.uptime(), ui }, { hw }, usage);
+  return Object.assign({ time: Date.now(), host: os.hostname(), uptime: os.uptime(), ui, layoutRev: layoutRev() }, { hw }, usage);
+}
+
+// ---------------------------------------------------------------- layout
+function readLayout() {
+  try { return JSON.parse(fs.readFileSync(LAYOUT_FILE, 'utf8')); } catch (e) { return {}; }
+}
+function layoutRev() { try { return Math.round(fs.statSync(LAYOUT_FILE).mtimeMs); } catch (e) { return 0; } }
+function cleanLayout(o) {
+  const ids = (a, ok) => (Array.isArray(a) ? a : []).filter((x) => typeof x === 'string' && ok(x)).slice(0, 64);
+  const order = ids(o.order, (x) => CARD_IDS.includes(x)).filter((x, i, a) => a.indexOf(x) === i);
+  return {
+    order,
+    hidden: ids(o.hidden, (x) => CARD_IDS.includes(x)),
+    hiddenItems: ids(o.hiddenItems, (x) => /^[a-z]+\.[a-z0-9]+$/.test(x)),
+  };
+}
+// Writes only from this machine (or the LAN when HOST was opened on purpose), and only as JSON: a page on
+// another site can't send a JSON POST here without a CORS preflight, which this server never approves.
+function writeAllowed(req) {
+  const local = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+  const json = /^application\/json\b/i.test(req.headers['content-type'] || '');
+  return json && (local || HOST !== '127.0.0.1');
+}
+function saveLayout(req, res) {
+  if (!writeAllowed(req)) { res.writeHead(403); return res.end(); }
+  let body = '';
+  req.setEncoding('utf8');
+  req.on('data', (c) => { body += c; if (body.length > 8192) req.destroy(); });
+  req.on('end', () => {
+    let o;
+    try { o = cleanLayout(JSON.parse(body)); } catch (e) { res.writeHead(400); return res.end(); }
+    try {
+      fs.mkdirSync(path.dirname(LAYOUT_FILE), { recursive: true });
+      fs.writeFileSync(LAYOUT_FILE, JSON.stringify(o, null, 2));
+    } catch (e) { res.writeHead(500); return res.end(JSON.stringify({ error: e.message })); }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ rev: layoutRev(), layout: o }));
+  });
 }
 
 // ---------------------------------------------------------------- http
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
+  if (url === '/api/layout') {
+    if (req.method === 'POST') return saveLayout(req, res);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ rev: layoutRev(), layout: cleanLayout(readLayout()) }));
+  }
   if (url === '/api/stats') {
     try {
       const body = JSON.stringify(await stats());

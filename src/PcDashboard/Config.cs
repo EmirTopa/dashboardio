@@ -5,7 +5,10 @@ namespace PcDashboard;
 internal sealed class Config
 {
     public string Url { get; set; } = "http://127.0.0.1:8787/?embed=1";
-    public int Width { get; set; } = 640;          // physical pixels reserved on the docking edge
+    // Share of the monitor the dashboard takes: 1/4, 1/3, 1/2, 2/3 or 1/1 (whole monitor, not reserved).
+    // Width of the monitor for left/right docking, height for top/bottom. Empty = use Width.
+    public string Size { get; set; } = "1/3";
+    public int Width { get; set; } = 640;          // physical pixels, only used when Size is empty
     public string Edge { get; set; } = "left";     // left | right | top | bottom
     public string Monitor { get; set; } = "";      // device name like \\.\DISPLAY2; empty = first non-primary screen, else primary
     // Start the bundled node server hidden at launch when nothing answers on ServerPort.
@@ -13,6 +16,18 @@ internal sealed class Config
     public string NodePath { get; set; } = "";     // empty = find node.exe on PATH
     public string ServerScript { get; set; } = ""; // empty = server\server.js next to PcDashboard.exe
     public int ServerPort { get; set; } = 8787;
+
+    public static readonly string[] Sizes = { "1/4", "1/3", "1/2", "2/3", "1/1" };
+    public static readonly string[] Edges = { "left", "right", "top", "bottom" };
+
+    /// <summary>Size as a fraction (0..1], or null when Size is empty/invalid and Width applies.</summary>
+    public double? Fraction()
+    {
+        var p = (Size ?? "").Split('/');
+        if (p.Length == 2 && int.TryParse(p[0], out int a) && int.TryParse(p[1], out int b) && a > 0 && b > 0)
+            return Math.Min(1.0, (double)a / b);
+        return null;
+    }
 
     public static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PcDashboard");
     public static string FilePath => Path.Combine(DataDir, "config.json");

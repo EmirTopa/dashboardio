@@ -75,6 +75,7 @@ internal sealed class DashboardForm : Form
             s.IsZoomControlEnabled = false;
             s.IsStatusBarEnabled = false;
             s.AreBrowserAcceleratorKeysEnabled = false;
+            _web.CoreWebView2.WebMessageReceived += OnWebMessage;
             // The node server may not be up yet at logon: keep retrying until it answers.
             _web.CoreWebView2.NavigationCompleted += (_, a) =>
             {
@@ -85,6 +86,43 @@ internal sealed class DashboardForm : Form
             _web.CoreWebView2.Navigate(_cfg.Url);
         }
         catch (Exception ex) { Program.Log(ex); }
+    }
+
+    // ------------------------------------------------------------------ page bridge
+    // The dashboard's edit mode changes size/edge through these messages; only our own dashboard page is listened to.
+
+    private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs a)
+    {
+        try
+        {
+            var origin = new Uri(_cfg.Url).GetLeftPart(UriPartial.Authority);
+            if (!a.Source.StartsWith(origin + "/", StringComparison.OrdinalIgnoreCase)) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(a.WebMessageAsJson);
+            var root = doc.RootElement;
+            string type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+            string value = root.TryGetProperty("value", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            switch (type)
+            {
+                case "size" when Config.Sizes.Contains(value): SetSize(value); break;
+                case "edge" when Config.Edges.Contains(value): _cfg.Edge = value; _cfg.Save(); DockBar(); break;
+            }
+            PostState();
+        }
+        catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private void SetSize(string size)
+    {
+        _cfg.Size = size;
+        _cfg.Save();
+        DockBar();
+        PostState();
+    }
+
+    private void PostState()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new { type = "host", size = _cfg.Fraction().HasValue ? _cfg.Size : "", edge = _cfg.Edge.ToLowerInvariant() });
+        try { _web.CoreWebView2?.PostWebMessageAsJson(json); } catch (Exception ex) { Program.Log(ex); }
     }
 
     /// <summary>Run EnsureServer in the background, at most one at a time.</summary>
@@ -164,16 +202,38 @@ internal sealed class DashboardForm : Form
                 return;
             }
 
+            var frac = _cfg.Fraction();
+            if (frac >= 1.0)
+            {
+                // Whole monitor: reserving all of it would leave other windows no work area, so cover it as a normal window.
+                ReleaseAppBar();
+                TopMost = false;
+                var w = Native.WorkArea(screen.Bounds);
+                if (!w.Equals(_lastRect) || _lastMonitor != screen.DeviceName || !Visible)
+                {
+                    _lastRect = w;
+                    _lastMonitor = screen.DeviceName;
+                    if (!Visible) Show();
+                    Native.SetWindowPos(Handle, Native.HWND_NOTOPMOST, w.left, w.top, w.right - w.left, w.bottom - w.top, Native.SWP_NOACTIVATE);
+                }
+                return;
+            }
+
             var abd = NewData();
             if (!_registered)
             {
                 abd.uCallbackMessage = _callbackMsg;
                 Native.SHAppBarMessage(Native.ABM_NEW, ref abd);
                 _registered = true;
+                TopMost = true;
+                _lastRect = default;
             }
 
             var b = screen.Bounds;
-            int size = Math.Max(160, _cfg.Width);
+            bool vertical = EdgeCode == Native.ABE_LEFT || EdgeCode == Native.ABE_RIGHT;
+            int size = frac.HasValue
+                ? (int)Math.Round((vertical ? b.Width : b.Height) * frac.Value)
+                : Math.Max(160, _cfg.Width);
             abd.uEdge = EdgeCode;
             abd.rc = new Native.RECT { left = b.Left, top = b.Top, right = b.Right, bottom = b.Bottom };
             Native.SHAppBarMessage(Native.ABM_QUERYPOS, ref abd);
@@ -265,20 +325,22 @@ internal sealed class DashboardForm : Form
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Config.FilePath) { UseShellExecute = true }); }
             catch (Exception ex) { Program.Log(ex); }
         });
-        var widths = new ToolStripMenuItem("Width");
-        foreach (int w in new[] { 480, 560, 640, 720, 800 })
+        menu.Items.Add("Edit layout", null, (_, _) =>
         {
-            int width = w;
-            var item = new ToolStripMenuItem(w + " px") { Checked = _cfg.Width == w };
-            item.Click += (_, _) =>
-            {
-                _cfg.Width = width; _cfg.Save();
-                foreach (ToolStripMenuItem i in widths.DropDownItems) i.Checked = i == item;
-                DockBar();
-            };
-            widths.DropDownItems.Add(item);
+            try { _web.CoreWebView2?.PostWebMessageAsJson("{\"type\":\"edit\"}"); } catch (Exception ex) { Program.Log(ex); }
+        });
+        var sizes = new ToolStripMenuItem("Size");
+        foreach (var s in Config.Sizes)
+        {
+            string size = s;
+            sizes.DropDownItems.Add(new ToolStripMenuItem(s == "1/1" ? "Full monitor" : s + " of monitor", null, (_, _) => SetSize(size)) { Tag = s });
         }
-        menu.Items.Add(widths);
+        // Size can also change from the page, so refresh the check marks each time the menu opens.
+        sizes.DropDownOpening += (_, _) =>
+        {
+            foreach (ToolStripMenuItem i in sizes.DropDownItems) i.Checked = (string)i.Tag == _cfg.Size;
+        };
+        menu.Items.Add(sizes);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit (free the space)", null, (_, _) => Close());
 
