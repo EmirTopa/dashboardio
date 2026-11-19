@@ -410,10 +410,12 @@
   }
   function setFont(px) { document.documentElement.style.fontSize = px + 'px'; }
   function overflowBy() {
+    // scrollHeight leaves out the body's bottom padding, so also check the lowest card against the padded bottom edge.
     var b = document.body, worst = Math.max(0, b.scrollHeight - b.clientHeight);
+    var limit = b.clientHeight - parseFloat(getComputedStyle(b).paddingBottom || 0);
     Array.prototype.forEach.call(grid.children, function (c) {
       if (!c.offsetParent) return; // hidden card
-      worst = Math.max(worst, c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight);
+      worst = Math.max(worst, c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight, c.getBoundingClientRect().bottom - limit);
     });
     return worst;
   }
@@ -450,7 +452,7 @@
   function queueFit() {
     if (fitQueued) return;
     fitQueued = true;
-    requestAnimationFrame(function () { fitQueued = false; fitLayout(); });
+    setTimeout(function () { fitQueued = false; fitLayout(); }, 30); // not rAF: it pauses while the page is hidden
   }
   function applyLayout() {
     var order = layout.order.filter(function (id) { return has(CARDS, id); });
@@ -496,8 +498,8 @@
   function setEditing(on) {
     editing = on;
     document.body.classList.toggle('editing', on);
-    fitLayout();
     renderEditbar();
+    fitLayout();
   }
 
   // Card controls added once: drag handle before the title, show/hide button at the end of the header.
@@ -554,7 +556,7 @@
   var host = window.chrome && window.chrome.webview ? window.chrome.webview : null, hostState = null;
   if (host) host.addEventListener('message', function (e) {
     var m = e.data || {};
-    if (m.type === 'host') { hostState = m; renderEditbar(); }
+    if (m.type === 'host') { hostState = m; renderEditbar(); if (editing) queueFit(); }
     else if (m.type === 'edit') setEditing(!editing);
   });
   var SIZES = [['1/4', '1/4'], ['1/3', '1/3'], ['1/2', '1/2'], ['2/3', '2/3'], ['1/1', 'Full']];
