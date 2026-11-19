@@ -25,7 +25,9 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 // Dashboard layout (card order, hidden cards/stats), shared by the desktop strip and any browser view.
 const LAYOUT_FILE = process.env.LAYOUT_FILE ||
   path.join(process.env.LOCALAPPDATA || path.join(HOME, '.config'), 'PcDashboard', 'layout.json');
-const CARD_IDS = ['cpu', 'gpu', 'ram', 'claude', 'codex', 'sessions'];
+const CARD_IDS = ['cpu', 'gpu', 'ram', 'net', 'cool', 'claude', 'codex', 'sessions'];
+// Network adapter to show, as a regex on its LHM name. Empty = the adapter that moved the most data.
+const NIC_RE = process.env.NIC ? new RegExp(process.env.NIC, 'i') : null;
 
 // ---------------------------------------------------------------- helpers
 function getJson(url, headers, timeoutMs) {
@@ -124,8 +126,10 @@ function flattenLhm(root) {
     if (!kids.length) {
       if (n.SensorId) {
         const parts = n.SensorId.split('/'); // ['', hwType, idx..., sensorType, n]
-        sensors.push({ id: n.SensorId, hwKey: parts.slice(0, parts.length - 2).join('/'), hw: hwName,
-          type: (n.Type || parts[parts.length - 2] || '').toLowerCase(), name: n.Text, value: num(n.Value) });
+        const type = (n.Type || parts[parts.length - 2] || '').toLowerCase();
+        // Value is display text with a scaled unit ("504 KB/s", "3.1 MB/s"); RawValue is always B/s.
+        const value = type === 'throughput' && n.RawValue != null ? num(n.RawValue) : num(n.Value);
+        sensors.push({ id: n.SensorId, hwKey: parts.slice(0, parts.length - 2).join('/'), hw: hwName, type, name: n.Text, value });
       }
       return;
     }
@@ -143,9 +147,35 @@ function find(list, type, names) {
   return null;
 }
 
+// One adapter, not a sum: VPN and virtual adapters (WSL, Hyper-V) carry the same traffic again.
+function readNet(nicS) {
+  const keys = Array.from(new Set(nicS.map((s) => s.hwKey)));
+  const nics = keys.map((k) => {
+    const d = nicS.filter((s) => s.hwKey === k);
+    return { name: d[0].hw, down: find(d, 'throughput', ['Download Speed']), up: find(d, 'throughput', ['Upload Speed']),
+      moved: (find(d, 'data', ['Data Downloaded']) || 0) + (find(d, 'data', ['Data Uploaded']) || 0) };
+  }).filter((n) => n.down !== null || n.up !== null);
+  if (!nics.length) return null;
+  const pick = (NIC_RE && nics.find((n) => NIC_RE.test(n.name || ''))) || nics.reduce((a, n) => (n.moved > a.moved ? n : a));
+  return { name: pick.name, down: pick.down, up: pick.up };
+}
+
+// Motherboard / AIO fans and board temperatures. Names come from LHM, so renaming a sensor there renames it here.
+// A header that has never spun is empty; one that spun before and reads 0 now is a stopped fan or pump, so keep showing it.
+const fansSeen = new Set();
+function readCooling(sensors) {
+  const key = (s) => s.id.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 40);
+  const fans = sensors.filter((s) => s.type === 'fan' && !/^\/gpu-/.test(s.id) && s.value !== null)
+    .filter((s) => { if (s.value > 0) fansSeen.add(s.id); return fansSeen.has(s.id); })
+    .map((s) => ({ key: key(s), name: s.name, rpm: s.value }));
+  const temps = sensors.filter((s) => s.type === 'temperature' && /^\/(lpc|mainboard|motherboard)\//.test(s.id) && s.value !== null && s.value > 0 && s.value < 150)
+    .map((s) => ({ key: key(s), name: s.name, temp: s.value }));
+  return fans.length || temps.length ? { fans, temps } : null;
+}
+
 let lhmFailUntil = 0;
 async function readHardware() {
-  const out = { source: 'os', cpu: {}, gpu: {}, ram: {}, drives: [] };
+  const out = { source: 'os', cpu: {}, gpu: {}, ram: {}, drives: [], net: null, cooling: null };
   const fallbackLoad = osCpuLoad();
   let sensors = null;
   if (Date.now() > lhmFailUntil) {
@@ -185,8 +215,11 @@ async function readHardware() {
     const keys = Array.from(new Set(diskS.map((s) => s.hwKey)));
     out.drives = keys.map((k) => {
       const d = diskS.filter((s) => s.hwKey === k);
-      return { name: d[0].hw, temp: find(d, 'temperature', ['Temperature', 'Composite Temperature', /./]), used: find(d, 'load', ['Used Space']) };
+      return { name: d[0].hw, temp: find(d, 'temperature', ['Temperature', 'Composite Temperature', /./]), used: find(d, 'load', ['Used Space']),
+        read: find(d, 'throughput', ['Read Rate']), write: find(d, 'throughput', ['Write Rate']) };
     }).filter((d) => d.temp !== null);
+    out.net = readNet(sensors.filter((s) => /^\/nic\//.test(s.id)));
+    out.cooling = readCooling(sensors);
   }
   if (out.cpu.load == null) out.cpu.load = fallbackLoad;
   if (!out.cpu.name) out.cpu.name = os.cpus()[0].model.trim();

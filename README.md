@@ -3,7 +3,9 @@
 A live PC stats and AI-usage strip for Windows. It docks to one edge of a monitor and reserves that space like the taskbar does, so maximized windows stay out of it.
 
 It shows:
-- **Hardware:** CPU, GPU, RAM, and drives (load, temperatures, power, clocks).
+- **Hardware:** CPU, GPU, RAM, and drives (load, temperatures, power, clocks, disk read/write).
+- **Network:** download and upload speed of your main adapter.
+- **Cooling:** motherboard and AIO fan/pump RPM, motherboard temperatures.
 - **Claude Code:** 5-hour and weekly limits, token totals, active sessions.
 - **Codex:** 5-hour and weekly limits, token totals, active sessions.
 
@@ -73,9 +75,10 @@ powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
 - **Edit layout:** click the ⚙ next to the host name, or use **Edit layout** in the tray menu.
   - Drag a card by its ⠿ handle to reorder.
   - Click any stat to hide or show it. **Hide card** removes a whole card, and the other cards widen to fill the space.
-  - In the desktop strip, also pick **Size** (1/4, 1/3, 1/2 or 2/3 of the monitor, or Full) and **Edge** (left, right, top, bottom).
+  - In the desktop strip, also pick **Size** (1/4, 1/3, 1/2 or 2/3 of the monitor, or Full), **Edge** (left, right, top, bottom) and, with several monitors, **Screen** (Auto or a display number).
   - The layout is saved to `%LOCALAPPDATA%\PcDashboard\layout.json` and shared between the strip and any browser view.
-- **Tray icon:** Reload, Edit layout, Size, Open settings file, and Exit. Exit frees the reserved space.
+- **Tray icon:** Reload, Edit layout, Size, Monitor, Open settings file, and Exit. Exit frees the reserved space.
+- **Sensor names:** the Cooling card shows LibreHardwareMonitor's sensor names. Many boards only report `Fan #2` or `Temperature #1`; rename them in LHM (right-click a sensor → **Rename**, e.g. `Pump` or `VRM`) and the dashboard picks up the new name. Click a row in edit mode to hide sensors you don't need.
 - **Browser:** the same dashboard is at <http://127.0.0.1:8787>.
 - **Uninstall:**
   ```powershell
@@ -106,6 +109,7 @@ Server environment variables, for running `server.js` yourself:
 | `PORT` | `8787` | HTTP port |
 | `HOST` | `127.0.0.1` | set `0.0.0.0` to view from another device on your LAN (exposes session titles and folder names; open the port in your firewall yourself) |
 | `LHM_URL` | `http://127.0.0.1:8085/data.json` | LibreHardwareMonitor endpoint |
+| `NIC` | `""` | regex on the network adapter name to show, e.g. `Wi-Fi`; empty = the adapter that moved the most data |
 | `LAYOUT_FILE` | `%LOCALAPPDATA%\PcDashboard\layout.json` | where the card layout is saved |
 | `CLAUDE_USER_AGENT` | `claude-code/2.1.34` | User-Agent for the Claude usage request |
 
