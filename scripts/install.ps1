@@ -5,10 +5,15 @@
   Copies the app to %LOCALAPPDATA%\Programs\PcDashboard, adds a Startup shortcut,
   and launches it. Run it from an extracted release zip, or after scripts\build.ps1.
   Settings live in %LOCALAPPDATA%\PcDashboard\config.json and survive reinstalls.
+  Also installs and configures LibreHardwareMonitor (temperatures, power, clocks) via scripts\lhm.ps1:
+  winget install if missing, web server on port 8085, start minimized, and, with one UAC prompt
+  when something is missing, the PawnIO driver and an elevated startup task.
 .PARAMETER NoAutostart
   Skip the Startup shortcut.
+.PARAMETER NoLhm
+  Skip installing and configuring LibreHardwareMonitor.
 #>
-param([string]$Source, [switch]$NoAutostart)
+param([string]$Source, [switch]$NoAutostart, [switch]$NoLhm)
 
 $ErrorActionPreference = 'Stop'
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\PcDashboard'
@@ -63,8 +68,16 @@ if ($busy) {
     Write-Warning "Port 8787 is already used by PID $($busy.OwningProcess): $($owner.CommandLine)"
     Write-Warning "The app will show that server instead of its own. Stop it with: Stop-Process -Id $($busy.OwningProcess)"
 }
-try { $null = Invoke-WebRequest 'http://127.0.0.1:8085/data.json' -UseBasicParsing -TimeoutSec 2 }
-catch { Write-Host 'Tip: LibreHardwareMonitor web server not reachable on :8085. Temperatures/power need it (see README).' }
+if ($NoLhm) {
+    try { $null = Invoke-WebRequest 'http://127.0.0.1:8085/data.json' -UseBasicParsing -TimeoutSec 2 }
+    catch { Write-Host 'Tip: LibreHardwareMonitor web server not reachable on :8085. Temperatures/power need it (see README).' }
+} else {
+    $lhm = Join-Path $PSScriptRoot 'lhm.ps1'
+    if (Test-Path $lhm) {
+        Write-Host 'LibreHardwareMonitor:'
+        try { & $lhm } catch { Write-Warning "LibreHardwareMonitor setup failed: $($_.Exception.Message)" }
+    } else { Write-Warning "lhm.ps1 not found next to install.ps1; skipping LibreHardwareMonitor setup." }
+}
 
 Start-Process $exe -WorkingDirectory $dest
 Write-Host "Installed to $dest and started."

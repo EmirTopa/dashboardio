@@ -31,6 +31,6 @@ $sc = if ($FrameworkDependent) { 'false' } else { 'true' }
 & $dotnet publish $proj -c Release -r win-x64 --self-contained $sc -o $out -p:DebugType=none
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
-Copy-Item (Join-Path $PSScriptRoot 'install.ps1'), (Join-Path $PSScriptRoot 'uninstall.ps1') $out
+Copy-Item (Join-Path $PSScriptRoot 'install.ps1'), (Join-Path $PSScriptRoot 'uninstall.ps1'), (Join-Path $PSScriptRoot 'lhm.ps1') $out
 Write-Host "Built: $out"
 Write-Host "Install: powershell -ExecutionPolicy Bypass -File `"$out\install.ps1`""
