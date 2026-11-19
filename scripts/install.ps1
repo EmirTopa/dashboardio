@@ -6,8 +6,8 @@
   and launches it. Run it from an extracted release zip, or after scripts\build.ps1.
   Settings live in %LOCALAPPDATA%\PcDashboard\config.json and survive reinstalls.
   Also installs and configures LibreHardwareMonitor (temperatures, power, clocks) via scripts\lhm.ps1:
-  winget install if missing, web server on 127.0.0.1:8085, start minimized, and, with one UAC prompt
-  when something is missing, the PawnIO driver, an elevated startup task and a firewall rule.
+  winget install if missing, web server on port 8085, start minimized, and, with one UAC prompt
+  when something is missing, the PawnIO driver and an elevated startup task.
 .PARAMETER NoAutostart
   Skip the Startup shortcut.
 .PARAMETER NoLhm

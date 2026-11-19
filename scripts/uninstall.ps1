@@ -5,7 +5,7 @@
   Also delete %LOCALAPPDATA%\PcDashboard (config.json, error.log, WebView2 cache).
 .PARAMETER RemoveLhm
   Also stop and uninstall LibreHardwareMonitor (only if winget installed it). By default LHM stays installed;
-  only the firewall rule and the startup task that install.ps1 created are removed (one UAC prompt).
+  only the startup task that install.ps1 created is removed (one UAC prompt).
 .PARAMETER NoLhm
   Leave everything LibreHardwareMonitor-related alone.
 #>

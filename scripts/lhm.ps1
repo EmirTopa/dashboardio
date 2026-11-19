@@ -6,11 +6,11 @@
   - Uses an existing LHM if one is found (running, in the LibreHardwareMonitor startup task, or from winget).
     Otherwise installs it with winget (portable, per user, no admin).
   - Turns on the web server on port 8085 and starts it minimized to the tray.
-  - With one UAC prompt, and only when something is missing: installs the PawnIO driver, registers the
-    LibreHardwareMonitor startup task (runs elevated at sign-in, like LHM's own "Run On Windows Startup"),
-    and adds a firewall rule that blocks inbound TCP 8085, because LHM 0.9.6 listens on all interfaces.
+  - With one UAC prompt, and only when something is missing: installs the PawnIO driver and registers the
+    LibreHardwareMonitor startup task (runs elevated at sign-in, like LHM's own "Run On Windows Startup").
+  - The listen address is left alone: LHM's web server stays reachable from other devices, as LHM ships it.
   - Starts LHM through the task, so it runs elevated without another prompt.
-  Uninstall mode removes the firewall rule and the startup task this script created. -RemoveLhm also stops
+  Uninstall mode removes the startup task this script created. -RemoveLhm also stops
   LHM and uninstalls the winget package.
 .PARAMETER Uninstall
   Undo the setup instead.
@@ -34,7 +34,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $TaskName = 'LibreHardwareMonitor'          # same name LHM uses, so its "Run On Windows Startup" shows checked
 $TaskMarker = 'Added by PC Dashboard.'
-$RuleName = 'PcDashboard-Block-LHM-8085'
 $Port = 8085
 $WingetId = 'LibreHardwareMonitor.LibreHardwareMonitor'
 $DataUrl = "http://127.0.0.1:$Port/data.json"
@@ -47,10 +46,7 @@ $RequiredSettings = [ordered]@{
     minTrayMenuItem      = 'true'
 }
 # Written only when the file is written anyway (they never trigger a UAC prompt on their own).
-# listenerIp: LHM 0.9.6 can't bind to 127.0.0.1 and falls back to '+' (all interfaces), then saves '+'.
-# Newer builds accept 127.0.0.1, so set it for when they ship.
 $SoftSettings = [ordered]@{
-    listenerIp       = '127.0.0.1'
     minCloseMenuItem = 'true'
 }
 
@@ -77,9 +73,10 @@ function Get-SettingChanges([string]$path) {
     $cur = Read-LhmSettings $path
     $changes = [ordered]@{}
     foreach ($k in $RequiredSettings.Keys) { if ($cur[$k] -ne $RequiredSettings[$k]) { $changes[$k] = $RequiredSettings[$k] } }
-    # A specific LAN address would make LHM unreachable on 127.0.0.1.
+    # LHM binds to one address or to all ('+'). A single LAN address would hide it from 127.0.0.1, where the
+    # dashboard reads it, so switch that to all interfaces. '+', '?' (unset) and 127.0.0.1 are left alone.
     $ip = $cur['listenerIp']
-    if ($ip -and $ip -notin @('+', '?', '127.0.0.1')) { $changes['listenerIp'] = '127.0.0.1' }
+    if ($ip -and $ip -notin @('+', '?', '127.0.0.1')) { $changes['listenerIp'] = '+' }
     if ($changes.Count -gt 0) {
         foreach ($k in $SoftSettings.Keys) { if (-not $changes.Contains($k) -and $cur[$k] -ne $SoftSettings[$k] -and -not ($k -eq 'minCloseMenuItem' -and $cur.ContainsKey($k))) { $changes[$k] = $SoftSettings[$k] } }
     }
@@ -159,11 +156,6 @@ function Test-TaskOk($task, [string]$exePath) {
     [bool](@($task.Triggers) | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' -and $_.Enabled -ne $false })
 }
 
-function Test-RuleOk {
-    $r = Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue
-    [bool]($r -and $r.Enabled -eq 'True' -and $r.Action -eq 'Block')
-}
-
 function Test-LhmWeb([int]$seconds) {
     $end = (Get-Date).AddSeconds($seconds)
     do {
@@ -230,16 +222,8 @@ if ($Elevated) {
                         -Settings $settings -Description "Starts LibreHardwareMonitor at sign-in. $TaskMarker" -Force | Out-Null
                     Write-Step "Startup task '$TaskName' registered (runs elevated at sign-in)."
                 }
-                'firewall' {
-                    Remove-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue
-                    New-NetFirewallRule -Name $RuleName -DisplayName 'PC Dashboard: block LibreHardwareMonitor web server (TCP 8085) from the network' `
-                        -Description 'LibreHardwareMonitor listens on all interfaces. PC Dashboard only needs 127.0.0.1, which the firewall does not filter.' `
-                        -Direction Inbound -Protocol TCP -LocalPort $Port -Action Block -Profile Any | Out-Null
-                    Write-Step "Firewall rule '$RuleName' added (blocks inbound TCP $Port from other devices)."
-                }
                 'stop' { Stop-Lhm; Write-Step 'LibreHardwareMonitor stopped.' }
                 'untask' { Unregister-ScheduledTask -TaskName $TaskName -TaskPath '\' -Confirm:$false; Write-Step "Startup task '$TaskName' removed." }
-                'unfirewall' { Remove-NetFirewallRule -Name $RuleName; Write-Step "Firewall rule '$RuleName' removed." }
                 default { throw "unknown step '$s'" }
             }
         } catch {
@@ -257,7 +241,6 @@ if ($Uninstall) {
     if ($RemoveLhm -and (Get-WingetExe) -and (Get-Process LibreHardwareMonitor -ErrorAction SilentlyContinue)) { $steps += 'stop' }
     if ($task -and $task.Description -like "*$TaskMarker*") { $steps += 'untask' }
     elseif ($task) { Write-Step "Leaving the '$TaskName' task alone: PC Dashboard didn't create it." }
-    if (Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue) { $steps += 'unfirewall' }
     if ($DryRun) { Write-Step "Dry run. Admin steps: $(if ($steps) { $steps -join ', ' } else { 'none' })"; if ($RemoveLhm) { Write-Step $(if (Get-WingetExe) { "Would run: winget uninstall --id $WingetId" } else { 'LHM was not installed by winget; would leave it in place.' }) }; return }
     if ($steps) { $null = Invoke-Elevated $steps $null }
     if ($RemoveLhm) {
@@ -315,7 +298,6 @@ if ($exe) {
 } elseif (-not (Test-LhmWeb 2)) {
     Write-Warning "LHM: it's running but its location is hidden and its web server is off. Turn on Options > Remote Web Server > Run in LHM."
 }
-if (-not (Test-RuleOk)) { $steps += 'firewall' }
 
 if ($DryRun) {
     Write-Step "Dry run. Admin steps: $(if ($steps) { $steps -join ', ' } else { 'none (no UAC prompt)' })"

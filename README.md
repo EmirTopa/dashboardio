@@ -50,8 +50,7 @@ CPU temperature and power need a kernel driver, so the dashboard reads them from
 2. Turns on its web server on port 8085 and makes it start minimized to the tray. Other LHM settings are kept.
 3. Asks for admin rights **once** (UAC), only if something is missing, to:
    - install the [PawnIO](https://github.com/namazso/PawnIO.Setup) driver LHM uses (`namazso.PawnIO`),
-   - add the `LibreHardwareMonitor` scheduled task, which starts LHM elevated at sign-in. It's the same task LHM's own **Run On Windows Startup** creates,
-   - add the firewall rule `PcDashboard-Block-LHM-8085`, which blocks inbound TCP 8085 from other devices.
+   - add the `LibreHardwareMonitor` scheduled task, which starts LHM elevated at sign-in. It's the same task LHM's own **Run On Windows Startup** creates.
 4. Starts LHM and checks `http://127.0.0.1:8085/data.json`.
 
 To see what it would do without changing anything:
@@ -60,8 +59,11 @@ powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
 ```
 
 > **Security notes**
-> - LHM 0.9.6 (the current release) can't limit its web server to 127.0.0.1 and listens on all interfaces. The firewall rule keeps other devices out; the dashboard uses 127.0.0.1, which the firewall doesn't filter. If you want LHM reachable from your network, remove the rule.
-> - LHM 0.9.6's web server accepts fan and sensor changes from any page open in your browser. The firewall rule doesn't help here. It's [fixed in LHM's code](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/commit/4c64fb50) but not released yet; update LHM (`winget upgrade LibreHardwareMonitor.LibreHardwareMonitor`) once a newer release is out, or install with `-NoLhm` if that's a concern.
+> - LHM's web server listens on your network, not only on localhost, and has no password, so other devices can read your sensors at `http://<this-pc>:8085`. To keep them out, block inbound TCP 8085 in Windows Firewall (the dashboard uses 127.0.0.1, which the firewall doesn't filter), for example from an admin PowerShell:
+>   ```powershell
+>   New-NetFirewallRule -DisplayName 'Block LibreHardwareMonitor 8085' -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block
+>   ```
+> - LHM 0.9.6's web server accepts fan and sensor changes from any page open in your browser, and from other devices on your network. It's [fixed in LHM's code](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/commit/4c64fb50) but not released yet; update LHM (`winget upgrade LibreHardwareMonitor.LibreHardwareMonitor`) once a newer release is out, or install with `-NoLhm` if that's a concern.
 > - `winget upgrade` replaces LHM's folder, including its settings. Re-run `install.ps1` afterwards.
 
 **Manual setup** (with `-NoLhm`): run `LibreHardwareMonitor.exe` as administrator, turn on **Options → Remote Web Server → Run** (port **8085**), and **Options → Run On Windows Startup**.
@@ -79,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
   ```powershell
   powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\PcDashboard\uninstall.ps1"
   ```
-  Add `-RemoveSettings` to also delete the settings. LibreHardwareMonitor stays installed; the uninstaller removes only the firewall rule and startup task it added (one UAC prompt). Add `-RemoveLhm` to also uninstall LHM (if winget installed it); the PawnIO driver stays, since other tools use it.
+  Add `-RemoveSettings` to also delete the settings. LibreHardwareMonitor stays installed; the uninstaller removes only the startup task it added (one UAC prompt). Add `-RemoveLhm` to also uninstall LHM (if winget installed it); the PawnIO driver stays, since other tools use it.
 
 ## Configure
 
