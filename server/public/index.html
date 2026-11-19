@@ -10,7 +10,7 @@
   :root {
     --bg: #0b0d10; --card: #14181d; --line: #232a32; --text: #e6e9ee; --dim: #8a94a3; --faint: #4a5361;
     --ok: #3ccf91; --warn: #f2b84b; --hot: #ff5f56; --cpu: #5aa9ff; --gpu: #7ee36b; --ram: #c792ea;
-    --claude: #e8916b; --codex: #8fb3ff;
+    --claude: #e8916b; --codex: #8fb3ff; --net: #4fd1c5; --cool: #6fc3ff;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { font-size: 2.6vh; font-size: min(2.6vh, 1.5vw); /* initial only; fitLayout() sets the real size */ background: var(--bg); height: 100%; }
@@ -93,7 +93,18 @@
   .note { font-size: .7rem; color: var(--faint); margin-top: .2rem; }
   .ramnums { font-size: 2.4rem; margin-top: .3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .ramnums small { font-size: 1.05rem; color: var(--dim); font-weight: 500; }
-  .drives { margin-top: auto; font-size: .9rem; color: var(--dim); display: grid; grid-template-columns: 1fr auto auto; gap: .1rem .5rem; }
+  .drives { margin-top: auto; font-size: .9rem; color: var(--dim); display: grid; grid-template-columns: 1fr auto auto auto auto; gap: .1rem .5rem; }
+  .drives i { font-style: normal; color: var(--faint); margin-right: .15rem; }
+  .netnums { display: flex; flex: 1; align-items: center; font-variant-numeric: tabular-nums; min-width: 0; }
+  .netnums > div { flex: 1; min-width: 0; white-space: nowrap; }
+  .netnums span { color: var(--dim); font-size: 1rem; margin-right: .3rem; }
+  .netnums b { font-size: 1.9rem; font-weight: 700; }
+  .netnums small { font-size: .95rem; color: var(--dim); font-weight: 500; margin-left: .15rem; }
+  .clist { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: .15rem .6rem; font-size: .95rem; color: var(--dim);
+           margin-top: .35rem; align-content: start; }
+  .clist .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clist b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .clist .sec { grid-column: 1 / -1; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin-top: .15rem; }
   .drives b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
   .drives .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stale { position: fixed; left: 50%; bottom: 2vh; transform: translateX(-50%); background: #3a1d1d; color: #ffb4b0; border: 1px solid #6b2d2d;
@@ -114,6 +125,10 @@
   body.m-narrow .bigtemp { font-size: 1.2rem; }
   body.m-narrow canvas.spark { height: 2rem; }
   body.m-narrow .ramnums { font-size: 2rem; }
+  body.m-narrow .clist, body.m-stack .clist { grid-template-columns: minmax(0, 1fr) auto; }
+  body.m-narrow .netnums, body.m-stack .netnums { flex-direction: column; align-items: stretch; justify-content: center; }
+  body.m-narrow .netnums > div, body.m-stack .netnums > div { flex: none; }
+  body.m-narrow .netnums b, body.m-stack .netnums b { font-size: 1.4rem; }
 </style>
 </head>
 <body>
@@ -125,6 +140,7 @@
     <span class="hint">Drag <b>&#10303;</b> to move a card · click a stat to hide or show it</span>
     <span class="grp" id="sizegrp"></span>
     <span class="grp" id="edgegrp"></span>
+    <span class="grp" id="mongrp"></span>
     <span class="grp"><button id="reset">Reset</button><button class="done" id="done">Done</button></span>
   </div>
   <div class="grid">
@@ -160,6 +176,18 @@
       <canvas class="spark" data-spark="ram" data-item="ram.graph"></canvas>
       <div class="drives" data-k="drives" data-item="ram.drives"></div>
     </section>
+    <section class="card" id="net">
+      <div class="h"><b style="color:var(--net)">Network</b><span class="sub" data-k="name"></span></div>
+      <div class="netnums">
+        <div data-item="net.down"><span>&#8595;</span><b data-k="down">–</b></div>
+        <div data-item="net.up"><span>&#8593;</span><b data-k="up">–</b></div>
+      </div>
+      <canvas class="spark" data-spark="net" data-item="net.graph"></canvas>
+    </section>
+    <section class="card" id="cool">
+      <div class="h"><b style="color:var(--cool)">Cooling</b><span class="sub" data-k="sum"></span></div>
+      <div class="clist" data-k="list"></div>
+    </section>
     <section class="card" id="claude">
       <div class="h"><b style="color:var(--claude)">Claude Code</b><span class="sub" data-k="status"></span></div>
       <div class="lim" data-item="claude.5h"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--claude)"></i></div></div>
@@ -192,7 +220,7 @@
 (function () {
   'use strict';
   var POLL_MS = 2000, HIST = 90;
-  var hist = { cpu: [], gpu: [], ram: [], cpuT: [], gpuT: [] };
+  var hist = { cpu: [], gpu: [], ram: [], cpuT: [], gpuT: [], netD: [], netU: [] };
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function setK(card, k, v) { var el = $('[data-k="' + k + '"]', card); if (el) el.textContent = v; return el; }
@@ -218,6 +246,18 @@
     return 'resets ' + hm + ' (' + (h ? h + 'h ' : '') + m + 'm)';
   }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  // bytes/s → [number, unit]
+  function rateParts(v) {
+    if (!isNum(v)) return ['–', ''];
+    var u = ['B/s', 'KB/s', 'MB/s', 'GB/s'], i = 0;
+    while (v >= 1000 && i < u.length - 1) { v /= 1024; i++; }
+    return [v >= 100 || i === 0 ? String(Math.round(v)) : v.toFixed(1), u[i]];
+  }
+  function rateShort(v) {
+    if (!isNum(v)) return '–';
+    var p = rateParts(v);
+    return p[0] + p[1].charAt(0).replace('B', '');
+  }
 
   // ring gauges
   var rings = {};
@@ -237,8 +277,8 @@
     r.v.innerHTML = isNum(pct) ? Math.round(pct) + '<small>%</small>' : '–';
   }
 
-  // sparklines: load (filled) + temp (line)
-  function spark(canvas, load, temp, color) {
+  // sparklines: load (filled) + temp (line). With hi set, both series share a 0..hi scale (e.g. download + upload).
+  function spark(canvas, load, temp, color, hi) {
     var dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
@@ -255,14 +295,16 @@
     }
     var css = getComputedStyle(document.documentElement);
     var col = css.getPropertyValue(color).trim() || '#5aa9ff';
+    var top = hi || 100;
     if (load.length > 1) {
-      path(load, 0, 100);
+      path(load, 0, top);
       c.lineTo(w, h); c.lineTo((HIST - load.length) * step, h); c.closePath();
       c.fillStyle = col + '33'; c.fill();
-      path(load, 0, 100); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke();
+      path(load, 0, top); c.strokeStyle = col; c.lineWidth = 1.5; c.stroke();
     }
     if (temp && temp.length > 1) {
-      path(temp, 25, 95); c.strokeStyle = '#f2b84bcc'; c.lineWidth = 1; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
+      if (hi) path(temp, 0, hi); else path(temp, 25, 95);
+      c.strokeStyle = '#f2b84bcc'; c.lineWidth = 1; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
     }
   }
   function push(arr, v) { arr.push(v); if (arr.length > HIST) arr.shift(); }
@@ -305,9 +347,19 @@
     var rb = $('[data-bar="ram"]'); rb.style.width = (isNum(ram.load) ? ram.load : 0) + '%'; rb.style.background = pctColor(ram.load || 0) || 'var(--ram)';
     var dr = $('[data-k="drives"]', rc), html = '';
     (hw.drives || []).slice(0, 3).forEach(function (x) {
-      html += '<span class="n">' + esc(x.name) + '</span><b>' + f0(x.temp, '°C') + '</b><b>' + f0(x.used, '%') + '</b>';
+      html += '<span class="n">' + esc(x.name) + '</span><b><i>R</i>' + rateShort(x.read) + '</b><b><i>W</i>' + rateShort(x.write) + '</b>' +
+        '<b>' + f0(x.temp, '°C') + '</b><b>' + f0(x.used, '%') + '</b>';
     });
     dr.innerHTML = html;
+
+    var lhm = hw.source === 'lhm', net = hw.net, nc = $('#net');
+    setK(nc, 'name', net ? net.name || '' : lhm ? 'no adapter' : 'needs LHM');
+    ['down', 'up'].forEach(function (k) {
+      var p = rateParts(net && net[k]);
+      $('[data-k="' + k + '"]', nc).innerHTML = p[0] + (p[1] ? '<small>' + p[1] + '</small>' : '');
+    });
+    push(hist.netD, net && net.down); push(hist.netU, net && net.up);
+    renderCooling(hw.cooling, lhm);
 
     push(hist.cpu, cpu.load); push(hist.cpuT, cpu.temp);
     push(hist.gpu, gpu.load); push(hist.gpuT, gpu.temp);
@@ -333,7 +385,8 @@
 
     renderSessions(d.sessions || []);
     // Refit when the amount of content changed or it no longer fits (not on every tick, so the font doesn't jitter).
-    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError].join();
+    var co = hw.cooling || {};
+    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError, !!net, (co.fans || []).length, (co.temps || []).length].join();
     if (sig !== contentSig || !fits()) { contentSig = sig; fitLayout(); }
   }
   var contentSig = '';
@@ -341,6 +394,35 @@
     spark($('[data-spark="cpu"]'), hist.cpu, hist.cpuT, '--cpu');
     spark($('[data-spark="gpu"]'), hist.gpu, hist.gpuT, '--gpu');
     spark($('[data-spark="ram"]'), hist.ram, null, '--ram');
+    var peak = Math.max.apply(null, hist.netD.concat(hist.netU).filter(isNum).concat([65536]));
+    spark($('[data-spark="net"]'), hist.netD, hist.netU, '--net', peak * 1.1);
+  }
+  // Fans and board temps; each row is its own hideable stat (data-item cool.<sensor key>).
+  function renderCooling(co, lhm) {
+    var box = $('[data-k="list"]', $('#cool'));
+    if (!co) {
+      box.innerHTML = '<div class="sempty" style="grid-column:1/-1">' + (lhm ? 'no fan or board sensors' : 'needs LHM') + '</div>';
+      setK($('#cool'), 'sum', '');
+      return;
+    }
+    function row(key, name, val, color) {
+      var it = 'cool.' + key, hid = has(layout.hiddenItems, it) ? ' item-hidden' : '';
+      return '<span class="n' + hid + '" data-item="' + it + '">' + esc(name) + '</span>' +
+        '<b class="' + hid + '" data-item="' + it + '"' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</b>';
+    }
+    var html = '';
+    if (co.fans.length) {
+      html += '<div class="sec">Fans</div>';
+      co.fans.forEach(function (f) { html += row(f.key, f.name, f0(f.rpm, ' rpm')); });
+    }
+    if (co.temps.length) {
+      html += '<div class="sec">Board</div>';
+      co.temps.forEach(function (t) { html += row(t.key, t.name, f0(t.temp, '°C'), tempColor(t.temp, 70, 85)); });
+    }
+    box.innerHTML = html;
+    var shown = co.temps.filter(function (t) { return !has(layout.hiddenItems, 'cool.' + t.key); });
+    var hot = shown.length ? Math.max.apply(null, shown.map(function (t) { return t.temp; })) : null;
+    setK($('#cool'), 'sum', co.fans.length + ' fans' + (hot !== null ? ' · max ' + f0(hot, '°C') : ''));
   }
   var STATE_LABEL = { working: 'working', yours: 'your turn', blocked: 'needs you?', idle: 'idle' };
   function dur(ms) {
@@ -375,7 +457,7 @@
   function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   // ------------------------------------------------------------ layout: order, hidden cards/stats, edit mode
-  var CARDS = ['cpu', 'gpu', 'ram', 'claude', 'codex', 'sessions'];
+  var CARDS = ['cpu', 'gpu', 'ram', 'net', 'cool', 'claude', 'codex', 'sessions'];
   var layout = { order: CARDS.slice(), hidden: [], hiddenItems: [] };
   var layoutRev = null, editing = false, saveTimer = null, saving = false;
   var grid = $('.grid');
@@ -388,15 +470,16 @@
   // narrow/stack: 2 columns, CPU and GPU side by side. row: every card in one row (short top/bottom strips).
   var MODES = ['wide', 'narrow', 'stack', 'row'], mode = 'wide';
   function applySpans() {
-    var small = ['cpu', 'gpu', 'ram'].filter(visible), mid = ['claude', 'codex'].filter(visible);
+    var small = ['cpu', 'gpu', 'ram'].filter(visible), io = ['net', 'cool'].filter(visible), mid = ['claude', 'codex'].filter(visible);
+    function pair(id, a, b) { return (id === a || id === b) && visible(a) && visible(b); }
     var shown = CARDS.filter(visible);
     MODES.forEach(function (m) { document.body.classList.toggle('m-' + m, m === mode); });
     grid.style.gridTemplateColumns = mode === 'row' ? 'repeat(' + Math.max(1, shown.length) + ', 1fr)' : '';
     CARDS.forEach(function (id) {
       var span;
       if (mode === 'row') span = 1;
-      else if (mode !== 'wide') span = (id === 'cpu' || id === 'gpu') && visible('cpu') && visible('gpu') ? 1 : 2;
-      else span = has(small, id) ? 6 / small.length : has(mid, id) ? 6 / mid.length : 6;
+      else if (mode !== 'wide') span = pair(id, 'cpu', 'gpu') || pair(id, 'net', 'cool') ? 1 : 2;
+      else span = has(small, id) ? 6 / small.length : has(io, id) ? 6 / io.length : has(mid, id) ? 6 / mid.length : 6;
       document.getElementById(id).style.gridColumn = 'span ' + span;
     });
   }
@@ -576,6 +659,13 @@
   function renderEditbar() {
     buttons($('#sizegrp'), 'Size', SIZES, hostState && hostState.size, 'size');
     buttons($('#edgegrp'), 'Edge', EDGES, hostState && hostState.edge, 'edge');
+    // Only worth showing with more than one screen. Button titles carry the full "Display 2 — 2560×1440" label.
+    var mons = (hostState && hostState.monitors) || [];
+    var box = $('#mongrp');
+    buttons(box, 'Screen', mons.length > 1 ? [['', 'Auto']].concat(mons.map(function (m) { return [m.id, String(m.n)]; })) : [],
+      hostState && hostState.monitor, 'monitor');
+    if (mons.length < 2) box.innerHTML = '';
+    Array.prototype.forEach.call(box.querySelectorAll('button'), function (b, i) { if (i > 0) b.title = mons[i - 1].label; });
   }
   $('#gear').addEventListener('click', function (e) { e.stopPropagation(); setEditing(!editing); });
   $('#done').addEventListener('click', function () { setEditing(false); });

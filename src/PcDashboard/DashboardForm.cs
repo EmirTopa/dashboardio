@@ -105,6 +105,7 @@ internal sealed class DashboardForm : Form
             {
                 case "size" when Config.Sizes.Contains(value): SetSize(value); break;
                 case "edge" when Config.Edges.Contains(value): _cfg.Edge = value; _cfg.Save(); DockBar(); break;
+                case "monitor" when value != null: SetMonitor(value); break;
             }
             PostState();
         }
@@ -119,9 +120,44 @@ internal sealed class DashboardForm : Form
         PostState();
     }
 
+    /// <summary>Dock on another monitor. "" = automatic (first non-primary screen, else the primary one).</summary>
+    private void SetMonitor(string deviceName)
+    {
+        if (deviceName != "" && !Screen.AllScreens.Any(s => s.DeviceName.Equals(deviceName, StringComparison.OrdinalIgnoreCase))) return;
+        if (string.Equals(_cfg.Monitor ?? "", deviceName, StringComparison.OrdinalIgnoreCase)) return;
+        _cfg.Monitor = deviceName;
+        _cfg.Save();
+        // Give the old monitor its space back before reserving on the new one.
+        ReleaseAppBar();
+        DockBar();
+        PostState();
+    }
+
+    /// <summary>Screens in left-to-right, top-to-bottom order, numbered the way the tray menu and edit bar show them.</summary>
+    private static Screen[] OrderedScreens() =>
+        Screen.AllScreens.OrderBy(s => s.Bounds.Left).ThenBy(s => s.Bounds.Top).ToArray();
+
+    /// <summary>Windows' own number from \\.\DISPLAYn, else the position in the list.</summary>
+    private static int ScreenNumber(Screen s, int i)
+    {
+        var digits = new string(s.DeviceName.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+        return int.TryParse(digits, out int n) ? n : i + 1;
+    }
+
+    private static string ScreenLabel(Screen s, int i) =>
+        $"Display {ScreenNumber(s, i)} — {s.Bounds.Width}×{s.Bounds.Height}" + (s.Primary ? " (primary)" : "");
+
     private void PostState()
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(new { type = "host", size = _cfg.Fraction().HasValue ? _cfg.Size : "", edge = _cfg.Edge.ToLowerInvariant() });
+        var screens = OrderedScreens();
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type = "host",
+            size = _cfg.Fraction().HasValue ? _cfg.Size : "",
+            edge = _cfg.Edge.ToLowerInvariant(),
+            monitor = _cfg.Monitor ?? "",
+            monitors = screens.Select((s, i) => new { id = s.DeviceName, label = ScreenLabel(s, i), n = ScreenNumber(s, i), primary = s.Primary }),
+        });
         try { _web.CoreWebView2?.PostWebMessageAsJson(json); } catch (Exception ex) { Program.Log(ex); }
     }
 
@@ -299,6 +335,7 @@ internal sealed class DashboardForm : Form
         else if (m.Msg == Native.WM_DISPLAYCHANGE || m.Msg == Native.WM_DPICHANGED)
         {
             BeginInvoke(DockBar);
+            if (m.Msg == Native.WM_DISPLAYCHANGE) BeginInvoke(PostState); // monitor list for the edit bar
         }
         base.WndProc(ref m);
     }
@@ -341,6 +378,25 @@ internal sealed class DashboardForm : Form
             foreach (ToolStripMenuItem i in sizes.DropDownItems) i.Checked = (string)i.Tag == _cfg.Size;
         };
         menu.Items.Add(sizes);
+        // Screens come and go, so list them fresh each time the menu opens.
+        var monitors = new ToolStripMenuItem("Monitor");
+        monitors.DropDownItems.Add("(loading)");
+        monitors.DropDownOpening += (_, _) =>
+        {
+            monitors.DropDownItems.Clear();
+            string current = _cfg.Monitor ?? "";
+            monitors.DropDownItems.Add(new ToolStripMenuItem("Auto (first secondary screen)", null, (_, _) => SetMonitor("")) { Checked = current == "" });
+            var screens = OrderedScreens();
+            for (int i = 0; i < screens.Length; i++)
+            {
+                string id = screens[i].DeviceName;
+                monitors.DropDownItems.Add(new ToolStripMenuItem(ScreenLabel(screens[i], i), null, (_, _) => SetMonitor(id))
+                {
+                    Checked = id.Equals(current, StringComparison.OrdinalIgnoreCase),
+                });
+            }
+        };
+        menu.Items.Add(monitors);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit (free the space)", null, (_, _) => Close());
 
