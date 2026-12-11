@@ -19,7 +19,7 @@
 
   <!-- Ship the node stats server next to the exe, so the app is self-contained apart from Node.js. -->
   <ItemGroup>
-    <Content Include="..\..\server\server.js" LinkBase="server" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\server\*.js" LinkBase="server" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\server\public\**\*" LinkBase="server\public" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

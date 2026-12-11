@@ -11,6 +11,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const net = require('net');
+const { sessionSnapshot } = require('./codex-session');
+const { StringDecoder } = require('node:string_decoder');
 const { execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT || 8787);
@@ -78,7 +80,10 @@ function readNewLines(file, onLine) {
   let st;
   try { st = fs.statSync(file); } catch (e) { tails.delete(file); return; }
   let t = tails.get(file);
-  if (!t || st.size < t.offset) { t = { offset: 0, partial: '' }; tails.set(file, t); }
+  if (!t || st.size < t.offset) {
+    t = { offset: 0, partial: '', decoder: new StringDecoder('utf8') };
+    tails.set(file, t);
+  }
   if (st.size === t.offset) return;
   const fd = fs.openSync(file, 'r');
   try {
@@ -86,9 +91,10 @@ function readNewLines(file, onLine) {
     while (t.offset < st.size) {
       const len = Math.min(CHUNK, st.size - t.offset);
       const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, t.offset);
-      t.offset += len;
-      const text = t.partial + buf.toString('utf8');
+      const count = fs.readSync(fd, buf, 0, len, t.offset);
+      if (!count) break;
+      t.offset += count;
+      const text = t.partial + t.decoder.write(buf.subarray(0, count));
       const lines = text.split('\n');
       t.partial = lines.pop();
       for (const l of lines) if (l) onLine(l);
@@ -341,7 +347,12 @@ function scanCodex() {
       }
     });
   }
-  for (const f of Array.from(codexFiles.keys())) if (!files.includes(f)) codexFiles.delete(f);
+  const recent = new Set(files);
+  for (const file of codexFiles.keys()) {
+    if (recent.has(file)) continue;
+    codexFiles.delete(file);
+    tails.delete(file);
+  }
 }
 
 function codexSummary() {
@@ -381,8 +392,9 @@ function readTail(file, bytes) {
   const len = Math.min(bytes, st.size);
   const buf = Buffer.alloc(len);
   const fd = fs.openSync(file, 'r');
-  try { fs.readSync(fd, buf, 0, len, st.size - len); } finally { fs.closeSync(fd); }
-  const lines = buf.toString('utf8').split('\n');
+  let count;
+  try { count = fs.readSync(fd, buf, 0, len, st.size - len); } finally { fs.closeSync(fd); }
+  const lines = buf.toString('utf8', 0, count).split('\n');
   if (len < st.size) lines.shift(); // drop partial first line
   const out = [];
   for (const l of lines) { if (!l) continue; try { out.push(JSON.parse(l)); } catch (e) { /* partial */ } }
@@ -406,7 +418,7 @@ function sessionState(lastKind, idle) {
   if (lastKind === 'tool' && idle > STALL_MS) return 'blocked';
   return 'working';
 }
-const codexMeta = new Map(); // file -> cwd
+let codexSessions = new Map();
 function scanSessions() {
   const now = Date.now(), list = [];
   // Claude Code: ~/.claude/projects/<project>/<session>.jsonl (subagents live one level deeper)
@@ -432,28 +444,18 @@ function scanSessions() {
     list.push({ tool: 'claude', title: title || slug || 'session', folder: cwd ? path.basename(cwd) : '', state: sessionState(kind, idle),
       since: st.birthtimeMs || null, lastAt: st.mtimeMs, agents });
   }
+  const activeCodex = new Map();
   // Codex: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
   for (const { p, st } of recentFiles(path.join(CODEX_DIR, 'sessions'), /^rollout-.*\.jsonl$/, 3)) {
-    if (!codexMeta.has(p)) {
-      let cwd = '';
-      try { const head = fs.readFileSync(p, 'utf8').split('\n', 1)[0]; const o = JSON.parse(head); if (o.payload && o.payload.cwd) cwd = o.payload.cwd; } catch (e) { /* ignore */ }
-      codexMeta.set(p, cwd);
-    }
-    let recs; try { recs = readTail(p, 256 * 1024); } catch (e) { continue; }
-    let kind = 'working';
-    for (const o of recs) {
-      if (o.type !== 'event_msg' || !o.payload) continue;
-      const t = o.payload.type;
-      if (t === 'task_complete' || t === 'turn_aborted') kind = 'done';
-      else if (t === 'task_started') kind = 'tool';
-    }
-    const cwd = codexMeta.get(p);
+    let snapshot;
+    try { snapshot = sessionSnapshot(p, st, codexSessions.get(p), readTail); } catch { continue; }
+    activeCodex.set(p, snapshot);
     const m = /rollout-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)/.exec(path.basename(p));
     const since = m ? Date.parse(m[1].replace(/T(\d\d)-(\d\d)-(\d\d)/, 'T$1:$2:$3')) : null;
-    list.push({ tool: 'codex', title: cwd ? path.basename(cwd) : 'session', folder: '', state: sessionState(kind, now - st.mtimeMs),
+    list.push({ tool: 'codex', title: snapshot.title, folder: '', state: sessionState(snapshot.kind, now - st.mtimeMs),
       since, lastAt: st.mtimeMs, agents: 0 });
   }
-  for (const k of Array.from(codexMeta.keys())) if (!fs.existsSync(k)) codexMeta.delete(k);
+  codexSessions = activeCodex;
   const order = { blocked: 0, yours: 1, working: 2, idle: 3 };
   list.sort((a, b) => (order[a.state] - order[b.state]) || (b.lastAt - a.lastAt));
   return list;

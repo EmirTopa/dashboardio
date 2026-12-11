@@ -29,8 +29,8 @@ jobs:
       - name: Check server syntax
         run: node --check server/server.js
 
-      - name: Verify dashboard HTTP security
-        run: node --test tests/http-security.test.js
+      - name: Run server tests
+        run: node --test
 
       - name: Verify installer policy on Windows PowerShell
         shell: powershell

@@ -65,7 +65,13 @@ internal sealed class Config
             c.Save();
             return c;
         }
-        try { return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), ReadJson) ?? new Config(); }
+        try
+        {
+            var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), ReadJson)
+                ?? throw new JsonException("Expected a configuration object.");
+            config.Edge ??= "left";
+            return config;
+        }
         catch (Exception ex)
         {
             // A hand-editing mistake must not wipe the file: keep it, run on defaults, and say where to look.
