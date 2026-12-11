@@ -10,6 +10,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const net = require('net');
 const { execFile } = require('child_process');
 
 const PORT = Number(process.env.PORT || 8787);
@@ -22,6 +23,7 @@ const CLAUDE_UA = process.env.CLAUDE_USER_AGENT || 'claude-code/2.1.34';
 const CLAUDE_DIR = path.join(HOME, '.claude');
 const CODEX_DIR = path.join(HOME, '.codex');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const INDEX_FILE = path.join(PUBLIC_DIR, 'index.html');
 // Dashboard layout (card order, hidden cards/stats), shared by the desktop strip and any browser view.
 const LAYOUT_FILE = process.env.LAYOUT_FILE ||
   path.join(process.env.LOCALAPPDATA || path.join(HOME, '.config'), 'PcDashboard', 'layout.json');
@@ -479,7 +481,7 @@ async function readUsage() {
 async function stats() {
   const [hw, usage] = await Promise.all([readHardware(), readUsage()]);
   let ui = 0;
-  try { ui = Math.round(fs.statSync(path.join(PUBLIC_DIR, 'index.html')).mtimeMs); } catch (e) { /* missing */ }
+  try { ui = Math.round(fs.statSync(INDEX_FILE).mtimeMs); } catch (e) { /* missing */ }
   return Object.assign({ time: Date.now(), host: os.hostname(), uptime: os.uptime(), ui, layoutRev: layoutRev() }, { hw }, usage);
 }
 
@@ -497,15 +499,15 @@ function cleanLayout(o) {
     hiddenItems: ids(o.hiddenItems, (x) => /^[a-z]+\.[a-z0-9]+$/.test(x)),
   };
 }
-// Writes only from this machine (or the LAN when HOST was opened on purpose), and only as JSON: a page on
-// another site can't send a JSON POST here without a CORS preflight, which this server never approves.
-function writeAllowed(req) {
-  const local = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
-  const json = /^application\/json\b/i.test(req.headers['content-type'] || '');
-  return json && (local || HOST !== '127.0.0.1');
+function writeAllowed(req, authority) {
+  const origins = req.headersDistinct.origin;
+  const origin = `http://${authority}`;
+  const json = /^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] || '');
+  return json && origins?.length === 1 && origins[0].toLowerCase() === origin &&
+    (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin');
 }
-function saveLayout(req, res) {
-  if (!writeAllowed(req)) { res.writeHead(403); return res.end(); }
+function saveLayout(req, res, authority) {
+  if (!writeAllowed(req, authority)) { res.writeHead(403); return res.end(); }
   let body = '';
   req.setEncoding('utf8');
   req.on('data', (c) => { body += c; if (body.length > 8192) req.destroy(); });
@@ -522,11 +524,47 @@ function saveLayout(req, res) {
 }
 
 // ---------------------------------------------------------------- http
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const bindHost = HOST.toLowerCase();
+const wildcard = bindHost === '0.0.0.0' || bindHost === '::';
+const asHost = (name) => net.isIPv6(name) ? `[${name}]` : name;
+const configuredHosts = new Set(LOOPBACK_HOSTS);
+if (!wildcard) configuredHosts.add(asHost(bindHost));
+if (!LOOPBACK_HOSTS.includes(asHost(bindHost))) {
+  for (const name of (process.env.ALLOWED_HOSTS || '').split(',').map((entry) => entry.trim().toLowerCase())) {
+    if (name && !/^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[a-f0-9:]+\])$/.test(name)) {
+      throw new Error('ALLOWED_HOSTS must contain hostnames or IP addresses without ports');
+    }
+    if (name) configuredHosts.add(name);
+  }
+}
+function requestAuthority(req) {
+  const hosts = req.headersDistinct.host;
+  if (hosts?.length !== 1) return null;
+  const authority = hosts[0].toLowerCase();
+  const port = req.socket.localPort;
+  const socketHost = asHost(req.socket.localAddress || '');
+  const mappedHost = socketHost.startsWith('[::ffff:') ? socketHost.slice(8, -1) : '';
+  // On a wildcard bind only admit the local interface that actually accepted this request.
+  const allowed = wildcard ? [...configuredHosts, socketHost, mappedHost] : configuredHosts;
+  for (const host of allowed) {
+    if (host && (authority === `${host}:${port}` || (port === 80 && authority === host))) {
+      return port === 80 ? host : authority;
+    }
+  }
+  return null;
+}
+
 http.createServer(async (req, res) => {
+  const authority = requestAuthority(req);
+  if (!authority) { res.writeHead(403); return res.end(); }
   const url = req.url.split('?')[0];
+  if (req.method === 'POST' && url === '/api/layout') return saveLayout(req, res, authority);
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: url === '/api/layout' ? 'GET, HEAD, POST' : 'GET, HEAD' });
+    return res.end();
+  }
   if (url === '/api/layout') {
-    if (req.method === 'POST') return saveLayout(req, res);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ rev: layoutRev(), layout: cleanLayout(readLayout()) }));
   }
@@ -540,12 +578,18 @@ http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ error: e.message }));
     }
   }
-  const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
-  const file = path.normalize(path.join(PUBLIC_DIR, rel));
-  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
-  });
-}).listen(PORT, HOST, () => console.log('pc-dashboard on http://' + HOST + ':' + PORT));
+  if (url !== '/' && url !== '/index.html') { res.writeHead(404); return res.end('not found'); }
+  let page;
+  try {
+    const expected = path.join(await fs.promises.realpath(__dirname), 'public', 'index.html');
+    const resolved = await fs.promises.realpath(INDEX_FILE);
+    if (resolved !== expected || !(await fs.promises.lstat(INDEX_FILE)).isFile()) {
+      res.writeHead(404); return res.end('not found');
+    }
+    page = await fs.promises.readFile(resolved);
+  } catch (e) { res.writeHead(404); return res.end('not found'); }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  res.end(page);
+}).listen(PORT, HOST, function () {
+  console.log('pc-dashboard on http://' + asHost(HOST) + ':' + this.address().port);
+});

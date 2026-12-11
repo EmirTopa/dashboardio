@@ -29,7 +29,7 @@ Without LHM you still get CPU load, RAM, and NVIDIA GPU stats (via `nvidia-smi`)
 ### 2. Install the app
 
 1. Download `PcDashboard-win-x64.zip` from [Releases](../../releases) and extract it.
-2. In the extracted folder, run:
+2. In a non-administrator PowerShell window, run this from the extracted folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
@@ -46,29 +46,22 @@ The release is self-contained, so you don't need to install .NET.
 
 ### 3. LibreHardwareMonitor
 
-CPU temperature and power need a kernel driver, so the dashboard reads them from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0). `install.ps1` sets it up for you:
-
-1. Uses LHM if it's already installed (running, in its startup task, or from winget). Otherwise runs `winget install LibreHardwareMonitor.LibreHardwareMonitor` (portable, per user, no admin).
-2. Turns on its web server on port 8085 and makes it start minimized to the tray. Other LHM settings are kept.
-3. Asks for admin rights **once** (UAC), only if something is missing, to:
-   - install the [PawnIO](https://github.com/namazso/PawnIO.Setup) driver LHM uses (`namazso.PawnIO`),
-   - add the `LibreHardwareMonitor` scheduled task, which starts LHM elevated at sign-in. It's the same task LHM's own **Run On Windows Startup** creates.
-4. Starts LHM and checks `http://127.0.0.1:8085/data.json`.
+The dashboard reads CPU temperature and power from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LHM). The regular installer can set up a per-user Winget copy and start it minimized with your current permissions. For versions that support loopback, the web server binds to `127.0.0.1:8085`. Through v0.9.6, LHM can substitute an all-interface listener for that address, so setup disables its web server by default. Dashboard sensors are unavailable until you configure a supported LHM build or set `LHM_URL` to an endpoint you manage. [Upstream loopback fix](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2579)
 
 To see what it would do without changing anything:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
 ```
 
-> **Security notes**
-> - LHM's web server listens on your network, not only on localhost, and has no password, so other devices can read your sensors at `http://<this-pc>:8085`. To keep them out, block inbound TCP 8085 in Windows Firewall (the dashboard uses 127.0.0.1, which the firewall doesn't filter), for example from an admin PowerShell:
->   ```powershell
->   New-NetFirewallRule -DisplayName 'Block LibreHardwareMonitor 8085' -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block
->   ```
-> - LHM 0.9.6's web server accepts fan and sensor changes from any page open in your browser, and from other devices on your network. It's [fixed in LHM's code](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/commit/4c64fb50) but not released yet; update LHM (`winget upgrade LibreHardwareMonitor.LibreHardwareMonitor`) once a newer release is out, or install with `-NoLhm` if that's a concern.
-> - `winget upgrade` replaces LHM's folder, including its settings. Re-run `install.ps1` afterwards.
+Use `-AllowLhmLan` with `install.ps1` or `-AllowLan` with `lhm.ps1` only when you intend to expose LHM on all interfaces. LHM v0.9.6 accepts fan and sensor changes from web pages or network clients that can reach it. Restrict network access before exposing the listener. Winget upgrades can replace the per-user LHM settings, so rerun the setup after upgrading. [Upstream sensor-control fix](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/commit/4c64fb50)
 
-**Manual setup** (with `-NoLhm`): run `LibreHardwareMonitor.exe` as administrator, turn on **Options → Remote Web Server → Run** (port **8085**), and **Options → Run On Windows Startup**.
+For **elevated startup**, first exit any existing LHM instance. Install [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) separately if you need its sensors. As an administrator, place the complete official LHM release in a dedicated directory under Program Files and place `lhm.ps1` from a trusted Dashboardio release in its own protected Program Files directory. Use administrator-owned directories and files, with write permissions limited to Administrators, SYSTEM, and TrustedInstaller. Remove any inheritable write permissions for other principals in the LHM tree. Run the protected helper from an administrator PowerShell for the account that should start LHM:
+
+```powershell
+& 'C:\Program Files\Dashboardio Setup\lhm.ps1' -TrustedExe 'C:\Program Files\LibreHardwareMonitor\LibreHardwareMonitor.exe'
+```
+
+When upgrading, the regular installer attempts to remove a legacy Dashboardio-created startup task. If Windows denies that removal, delete the dashboard-managed `LibreHardwareMonitor` task in Task Scheduler as an administrator and exit the old instance. Separately managed LHM tasks and running copies require manual review, including verification of their current listener. To remove the new protected task, run the Program Files copy of `lhm.ps1` with `-Uninstall` from an administrator shell.
 
 ## Use
 
@@ -80,11 +73,11 @@ powershell -ExecutionPolicy Bypass -File .\lhm.ps1 -DryRun
 - **Tray icon:** Reload, Edit layout, Size, Monitor, Open settings file, and Exit. Exit frees the reserved space.
 - **Sensor names:** the Cooling card shows LibreHardwareMonitor's sensor names. Many boards only report `Fan #2` or `Temperature #1`; rename them in LHM (right-click a sensor → **Rename**, e.g. `Pump` or `VRM`) and the dashboard picks up the new name. Click a row in edit mode to hide sensors you don't need.
 - **Browser:** the same dashboard is at <http://127.0.0.1:8787>.
-- **Uninstall:**
+- **Uninstall** from a non-administrator PowerShell window:
   ```powershell
   powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\PcDashboard\uninstall.ps1"
   ```
-  Add `-RemoveSettings` to also delete the settings. LibreHardwareMonitor stays installed; the uninstaller removes only the startup task it added (one UAC prompt). Add `-RemoveLhm` to also uninstall LHM (if winget installed it); the PawnIO driver stays, since other tools use it.
+  Add `-RemoveSettings` to also delete the settings or `-RemoveLhm` to uninstall the per-user Winget copy of LHM. For a protected startup task, use the administrator removal command above. The PawnIO driver stays installed.
 
 ## Configure
 
@@ -107,7 +100,8 @@ Server environment variables, for running `server.js` yourself:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8787` | HTTP port |
-| `HOST` | `127.0.0.1` | set `0.0.0.0` to view from another device on your LAN (exposes session titles and folder names; open the port in your firewall yourself) |
+| `HOST` | `127.0.0.1` | set `0.0.0.0` to view from another device using the dashboard PC's IP address (exposes session titles and folder names; open the port in your firewall yourself) |
+| `ALLOWED_HOSTS` | empty | comma-separated additional hostnames or IP addresses without ports for a LAN listener, such as `dashboard-pc,dashboard-pc.lan` |
 | `LHM_URL` | `http://127.0.0.1:8085/data.json` | LibreHardwareMonitor endpoint |
 | `NIC` | `""` | regex on the network adapter name to show, e.g. `Wi-Fi`; empty = the adapter that moved the most data |
 | `LAYOUT_FILE` | `%LOCALAPPDATA%\PcDashboard\layout.json` | where the card layout is saved |
@@ -162,7 +156,7 @@ The workflow then attaches `PcDashboard-win-x64.zip` to a GitHub Release. It use
 ## Troubleshooting
 
 - **Strip shows "Node.js was not found":** install Node, then choose **Reload** from the tray.
-- **No temperatures ("temps off"):** re-run `install.ps1`; it starts LibreHardwareMonitor and fixes its settings. Check that LHM's tray icon is there and that <http://127.0.0.1:8085/data.json> opens.
+- **No temperatures ("temps off"):** follow the LibreHardwareMonitor setup above, then check that <http://127.0.0.1:8085/data.json> opens.
 - **Space stays reserved after a crash:** start the app and exit it from the tray, or sign out and back in.
 - **Errors:** see `%LOCALAPPDATA%\PcDashboard\error.log`.
 

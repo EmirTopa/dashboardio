@@ -4,14 +4,18 @@
 .PARAMETER RemoveSettings
   Also delete %LOCALAPPDATA%\PcDashboard (config.json, error.log, WebView2 cache).
 .PARAMETER RemoveLhm
-  Also stop and uninstall LibreHardwareMonitor (only if winget installed it). By default LHM stays installed;
-  only the startup task that install.ps1 created is removed (one UAC prompt).
+  Also stop and uninstall the per-user Winget copy of LibreHardwareMonitor. By default LHM stays installed.
+  See README for removing an elevated startup task using the protected helper.
 .PARAMETER NoLhm
   Leave everything LibreHardwareMonitor-related alone.
 #>
 param([switch]$RemoveSettings, [switch]$RemoveLhm, [switch]$NoLhm)
 
 $ErrorActionPreference = 'Stop'
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run the PC Dashboard uninstaller from a non-administrator PowerShell window.'
+}
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\PcDashboard'
 $data = Join-Path $env:LOCALAPPDATA 'PcDashboard'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'PC Dashboard.lnk'

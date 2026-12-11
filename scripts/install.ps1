@@ -6,16 +6,21 @@
   and launches it. Run it from an extracted release zip, or after scripts\build.ps1.
   Settings live in %LOCALAPPDATA%\PcDashboard\config.json and survive reinstalls.
   Also installs and configures LibreHardwareMonitor (temperatures, power, clocks) via scripts\lhm.ps1:
-  winget install if missing, web server on port 8085, start minimized, and, with one UAC prompt
-  when something is missing, the PawnIO driver and an elevated startup task.
+  per-user Winget install if missing, web server on loopback when supported, and start minimized.
 .PARAMETER NoAutostart
   Skip the Startup shortcut.
 .PARAMETER NoLhm
   Skip installing and configuring LibreHardwareMonitor.
+.PARAMETER AllowLhmLan
+  Explicitly make LibreHardwareMonitor listen on all network interfaces.
 #>
-param([string]$Source, [switch]$NoAutostart, [switch]$NoLhm)
+param([string]$Source, [switch]$NoAutostart, [switch]$NoLhm, [switch]$AllowLhmLan)
 
 $ErrorActionPreference = 'Stop'
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run the PC Dashboard installer from a non-administrator PowerShell window.'
+}
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\PcDashboard'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'PC Dashboard.lnk'
 
@@ -75,7 +80,7 @@ if ($NoLhm) {
     $lhm = Join-Path $PSScriptRoot 'lhm.ps1'
     if (Test-Path $lhm) {
         Write-Host 'LibreHardwareMonitor:'
-        try { & $lhm } catch { Write-Warning "LibreHardwareMonitor setup failed: $($_.Exception.Message)" }
+        try { & $lhm -AllowLan:$AllowLhmLan } catch { Write-Warning "LibreHardwareMonitor setup failed: $($_.Exception.Message)" }
     } else { Write-Warning "lhm.ps1 not found next to install.ps1; skipping LibreHardwareMonitor setup." }
 }
 
