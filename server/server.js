@@ -333,7 +333,12 @@ function scanCodex() {
         const tot = p.info.total_token_usage.total_tokens || 0;
         if (tot > st.lastTotal) { st.events.push({ t, tokens: tot - st.lastTotal }); st.lastTotal = tot; }
       }
-      if (p.rate_limits && p.rate_limits.primary && t >= st.limitsAt) { st.limits = p.rate_limits; st.limitsAt = t; }
+      const limits = p.rate_limits;
+      if (limits && (!limits.limit_id || limits.limit_id === 'codex') &&
+          (limits.plan_type || limits.primary || limits.secondary) && t >= st.limitsAt) {
+        st.limits = limits;
+        st.limitsAt = t;
+      }
     });
   }
   for (const f of Array.from(codexFiles.keys())) if (!files.includes(f)) codexFiles.delete(f);
@@ -351,15 +356,17 @@ function codexSummary() {
     }
   }
   const win = (w) => {
-    if (!w) return null;
+    if (!w || !Number.isFinite(w.used_percent)) return null;
     const resetsAt = w.resets_at ? w.resets_at * 1000 : null;
     const expired = resetsAt !== null && resetsAt < now;
-    return { pct: expired ? 0 : Number(w.used_percent), resetsAt, windowMinutes: w.window_minutes, reset: expired };
+    return { pct: expired ? null : w.used_percent, resetsAt, windowMinutes: w.window_minutes, reset: expired };
   };
+  const windows = latest ? [win(latest.primary), win(latest.secondary)].filter(Boolean) : [];
   return {
-    fiveHour: latest ? win(latest.primary) : null,
-    weekly: latest ? win(latest.secondary) : null,
-    plan: latest ? latest.plan_type : null,
+    windows,
+    fiveHour: windows.find(w => w.windowMinutes === 300) || null,
+    weekly: windows.find(w => w.windowMinutes === 10080) || null,
+    plan: latest?.plan_type || null,
     limitsAt: latestAt || null,
     tokens: { today: tokToday, fiveHour: tok5h, week: tokWeek },
   };

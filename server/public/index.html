@@ -125,9 +125,14 @@
   body.m-narrow .bigtemp { font-size: 1.2rem; }
   body.m-narrow canvas.spark { height: 2rem; }
   body.m-narrow .ramnums { font-size: 2rem; }
-  body.m-narrow .clist, body.m-stack .clist { grid-template-columns: minmax(0, 1fr) auto; }
-  body.m-narrow .netnums, body.m-stack .netnums { flex-direction: column; align-items: stretch; justify-content: center; }
-  body.m-narrow .netnums > div, body.m-stack .netnums > div { flex: none; }
+  #net { align-self: start; }
+  .netbody { display: flex; align-items: center; gap: 1rem; margin-top: .3rem; }
+  .netbody .netnums { flex: 0 0 auto; gap: 1rem; }
+  .netbody canvas.spark { flex: 1; min-width: 0; width: 0; height: 1.8rem; margin: 0; }
+  body.m-row .netbody { flex-direction: column; align-items: stretch; }
+  body.m-row .netbody canvas.spark { flex: none; width: 100%; }
+  body.m-row .netnums { flex-wrap: wrap; }
+  .netbody .netnums > div { flex: none; }
   body.m-narrow .netnums b, body.m-stack .netnums b { font-size: 1.4rem; }
 </style>
 </head>
@@ -178,11 +183,13 @@
     </section>
     <section class="card" id="net">
       <div class="h"><b style="color:var(--net)">Network</b><span class="sub" data-k="name"></span></div>
-      <div class="netnums">
-        <div data-item="net.down"><span>&#8595;</span><b data-k="down">–</b></div>
-        <div data-item="net.up"><span>&#8593;</span><b data-k="up">–</b></div>
+      <div class="netbody">
+        <div class="netnums">
+          <div data-item="net.down"><span>&#8595;</span><b data-k="down">–</b></div>
+          <div data-item="net.up"><span>&#8593;</span><b data-k="up">–</b></div>
+        </div>
+        <canvas class="spark" data-spark="net" data-item="net.graph"></canvas>
       </div>
-      <canvas class="spark" data-spark="net" data-item="net.graph"></canvas>
     </section>
     <section class="card" id="cool">
       <div class="h"><b style="color:var(--cool)">Cooling</b><span class="sub" data-k="sum"></span></div>
@@ -201,10 +208,10 @@
     </section>
     <section class="card" id="codex">
       <div class="h"><b style="color:var(--codex)">Codex</b><span class="sub" data-k="status"></span></div>
-      <div class="lim" data-item="codex.5h"><div class="row"><span>5-hour <b data-k="p5">–</b></span><em data-k="r5"></em></div><div class="bar"><i data-k="b5" style="background:var(--codex)"></i></div></div>
-      <div class="lim" data-item="codex.week"><div class="row"><span>Weekly <b data-k="p7">–</b></span><em data-k="r7"></em></div><div class="bar"><i data-k="b7" style="background:var(--codex)"></i></div></div>
+      <div class="lim" data-k="limit0" hidden><div class="row"><span><span data-k="label"></span> <b data-k="p">–</b></span><em data-k="r"></em></div><div class="bar"><i data-k="b" style="background:var(--codex)"></i></div></div>
+      <div class="lim" data-k="limit1" hidden><div class="row"><span><span data-k="label"></span> <b data-k="p">–</b></span><em data-k="r"></em></div><div class="bar"><i data-k="b" style="background:var(--codex)"></i></div></div>
       <div class="tok">
-        <div data-item="codex.t5"><b data-k="t5">–</b>tokens 5h</div>
+        <div data-item="codex.t5" hidden><b data-k="t5">–</b>tokens 5h</div>
         <div data-item="codex.tday"><b data-k="tday">–</b>today</div>
         <div data-item="codex.tweek"><b data-k="tweek">–</b>7 days</div>
       </div>
@@ -318,6 +325,41 @@
     setK(card, 'r' + sfx, w ? (w.reset ? 'reset' : until(w.resetsAt)) : '');
   }
 
+  function codexWindowLabel(minutes) {
+    if (minutes === 10080) return 'Weekly';
+    if (minutes === 1440) return 'Daily';
+    if (!(minutes > 0)) return 'Usage limit';
+    if (minutes % 1440 === 0) return minutes / 1440 + '-day';
+    if (minutes % 60 === 0) return minutes / 60 + '-hour';
+    return minutes + '-minute';
+  }
+
+  function renderCodex(card, cx) {
+    // Older servers exposed the same snapshots under fixed slot names.
+    var windows = cx.windows || [cx.fiveHour, cx.weekly].filter(Boolean);
+    for (var i = 0; i < 2; i++) {
+      var row = $('[data-k="limit' + i + '"]', card), w = windows[i];
+      row.hidden = !w;
+      if (!w) continue;
+      var mins = w.windowMinutes;
+      var item = 'codex.' + (mins === 300 ? '5h' : mins === 10080 ? 'week' : mins > 0 ? 'quota' + mins : 'limit' + i);
+      row.setAttribute('data-item', item);
+      row.classList.toggle('item-hidden', has(layout.hiddenItems, item));
+      setK(row, 'label', codexWindowLabel(mins));
+      limitRow(row, '', w);
+      if (w.reset) setK(row, 'r', 'awaiting update');
+    }
+    var plan = cx.plan === 'prolite' ? 'Pro' : cx.plan ? cx.plan.charAt(0).toUpperCase() + cx.plan.slice(1) : '';
+    var status = !cx.limitsAt ? 'no recent usage data' : windows.length ? 'as of ' + ago(cx.limitsAt) : 'no quota reported';
+    setK(card, 'status', (plan ? plan + ' · ' : '') + status);
+    var tokens = cx.tokens || {};
+    $('[data-item="codex.t5"]', card).hidden = !windows.some(function (w) { return w.windowMinutes === 300; });
+    setK(card, 't5', tok(tokens.fiveHour));
+    setK(card, 'tday', tok(tokens.today));
+    setK(card, 'tweek', tok(tokens.week));
+    return windows.map(function (w) { return w.windowMinutes; }).join('/');
+  }
+
   var uiVersion = null;
   function render(d) {
     // reload once when the dashboard file changes on the PC
@@ -376,17 +418,12 @@
     setK(clc, 'tout', tok(ct.today && ct.today.output));
     setK(clc, 'msgs', ct.today ? String(ct.today.messages) : '–');
 
-    var cx = d.codex || {}, cxc = $('#codex');
-    limitRow(cxc, '5', cx.fiveHour);
-    limitRow(cxc, '7', cx.weekly);
-    setK(cxc, 'status', cx.limitsAt ? (cx.plan ? cx.plan + ' · ' : '') + 'as of ' + ago(cx.limitsAt) : 'no recent sessions');
-    var xt = cx.tokens || {};
-    setK(cxc, 't5', tok(xt.fiveHour)); setK(cxc, 'tday', tok(xt.today)); setK(cxc, 'tweek', tok(xt.week));
+    var codexWindows = renderCodex($('#codex'), d.codex || {});
 
     renderSessions(d.sessions || []);
     // Refit when the amount of content changed or it no longer fits (not on every tick, so the font doesn't jitter).
     var co = hw.cooling || {};
-    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError, !!net, (co.fans || []).length, (co.temps || []).length].join();
+    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError, !!net, (co.fans || []).length, (co.temps || []).length, codexWindows].join();
     if (sig !== contentSig || !fits()) { contentSig = sig; fitLayout(); }
   }
   var contentSig = '';
@@ -478,7 +515,7 @@
     CARDS.forEach(function (id) {
       var span;
       if (mode === 'row') span = 1;
-      else if (mode !== 'wide') span = pair(id, 'cpu', 'gpu') || pair(id, 'net', 'cool') ? 1 : 2;
+      else if (mode !== 'wide') span = pair(id, 'cpu', 'gpu') ? 1 : 2;
       else span = has(small, id) ? 6 / small.length : has(io, id) ? 6 / io.length : has(mid, id) ? 6 / mid.length : 6;
       document.getElementById(id).style.gridColumn = 'span ' + span;
     });

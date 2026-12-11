@@ -16,6 +16,8 @@ internal sealed class Config
     public string NodePath { get; set; } = "";     // empty = find node.exe on PATH
     public string ServerScript { get; set; } = ""; // empty = server\server.js next to PcDashboard.exe
     public int ServerPort { get; set; } = 8787;
+    // Start an app when another one starts, and close it again when that one exits. Edited here only, never from the page.
+    public List<Rule> Rules { get; set; } = new();
 
     public static readonly string[] Sizes = { "1/4", "1/3", "1/2", "2/3", "1/1" };
     public static readonly string[] Edges = { "left", "right", "top", "bottom" };
@@ -32,6 +34,9 @@ internal sealed class Config
     public static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PcDashboard");
     public static string FilePath => Path.Combine(DataDir, "config.json");
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    // The file is edited by hand, so tolerate comments and trailing commas.
+    private static readonly JsonSerializerOptions ReadJson = new() { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+    private bool _readOnly; // set when the file on disk could not be parsed: never overwrite it then
 
     public string ResolveServerScript() =>
         string.IsNullOrWhiteSpace(ServerScript) ? Path.Combine(AppContext.BaseDirectory, "server", "server.js") : ServerScript;
@@ -57,18 +62,35 @@ internal sealed class Config
     public static Config Load()
     {
         Directory.CreateDirectory(DataDir);
-        try
+        if (!File.Exists(FilePath))
         {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
+            var c = new Config();
+            c.Save();
+            return c;
         }
-        catch (Exception ex) { Program.Log(ex); }
-        var c = new Config();
-        c.Save();
-        return c;
+        try { return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath), ReadJson) ?? new Config(); }
+        catch (Exception ex)
+        {
+            // A hand-editing mistake must not wipe the file: keep it, run on defaults, and say where to look.
+            Program.Log(new InvalidDataException(FilePath + " could not be read, so defaults are used until it is fixed (paths need \\\\). " + ex.Message, ex));
+            return new Config { _readOnly = true };
+        }
     }
 
     public void Save()
     {
+        if (_readOnly) return;
         try { File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json)); } catch (Exception ex) { Program.Log(ex); }
     }
+}
+
+internal sealed class Rule
+{
+    public string Name { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public string When { get; set; } = "";        // process name that triggers the rule, e.g. LeagueClient
+    public string Start { get; set; } = "";       // program to start; environment variables like %LOCALAPPDATA% are expanded
+    public string Args { get; set; } = "";
+    public bool CloseOnExit { get; set; } = true; // close the program again once the When process has exited
+    public string Close { get; set; } = "";       // process name to close; empty = the Start program's name
 }
