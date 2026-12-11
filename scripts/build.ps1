@@ -2,10 +2,10 @@
 .SYNOPSIS
   Builds PC Dashboard into dist\PcDashboard.
 .DESCRIPTION
-  Needs the .NET 8 SDK or newer (winget install Microsoft.DotNet.SDK.8).
+  Needs the .NET 10 SDK or newer (winget install Microsoft.DotNet.SDK.10).
   Uses `dotnet` from PATH, or a repo-local SDK in .dotnet\ if present.
 .PARAMETER FrameworkDependent
-  Smaller output that needs the .NET 8 Desktop Runtime installed. Default is self-contained.
+  Smaller output that needs the .NET 10 Desktop Runtime installed. Default is self-contained.
 #>
 param([switch]$FrameworkDependent)
 
@@ -17,10 +17,13 @@ $proj = Join-Path $root 'src\PcDashboard\PcDashboard.csproj'
 $dotnet = Join-Path $root '.dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) {
     $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
-    if (-not $cmd) { throw '.NET SDK not found. Install it with: winget install Microsoft.DotNet.SDK.8' }
+    if (-not $cmd) { throw '.NET SDK not found. Install it with: winget install Microsoft.DotNet.SDK.10' }
     $dotnet = $cmd.Source
 }
-if (-not (& $dotnet --list-sdks)) { throw '.NET SDK not found (only a runtime is installed). Install it with: winget install Microsoft.DotNet.SDK.8' }
+$sdkVersion = & $dotnet --version
+if ($LASTEXITCODE -ne 0 -or $sdkVersion -notmatch '^(\d+)\.' -or [int]$Matches[1] -lt 10) {
+    throw '.NET SDK 10 or newer is required. Install it with: winget install Microsoft.DotNet.SDK.10'
+}
 
 if (Get-Process PcDashboard -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$out*" }) {
     throw 'PC Dashboard is running from dist\. Exit it from the tray icon first.'

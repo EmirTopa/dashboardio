@@ -4,7 +4,7 @@ A live PC stats and AI-usage strip for Windows. It docks to one edge of a monito
 
 ![CPU, GPU, memory and network cards docked along the left edge beside a maximized window showing the dashboard's source code](docs/images/docked-dashboard.png)
 
-[Download for Windows](../../releases) · [Installation guide](#install)
+[Download for Windows](https://github.com/EmirTopa/dashboardio/releases/latest/download/PcDashboard-win-x64.zip) · [Installation guide](#install)
 
 ## What it shows
 
@@ -35,7 +35,7 @@ Without LHM you still get CPU load, RAM, and NVIDIA GPU stats (via `nvidia-smi`)
 
 ### 2. Install the app
 
-1. Download `PcDashboard-win-x64.zip` from [Releases](../../releases) and extract it.
+1. Download `PcDashboard-win-x64.zip` from [Releases](https://github.com/EmirTopa/dashboardio/releases/latest) and extract it.
 2. In a non-administrator PowerShell window, run this from the extracted folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -131,7 +131,7 @@ Server environment variables, for running `server.js` yourself:
 
 ## Build from source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer (`winget install Microsoft.DotNet.SDK.8`).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) or newer (`winget install Microsoft.DotNet.SDK.10`).
 
 1. Clone and build:
    ```powershell
@@ -139,7 +139,7 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer (`wing
    cd dashboardio
    .\scripts\build.ps1
    ```
-   The output goes to `dist\PcDashboard`. Pass `-FrameworkDependent` for a small build that needs the .NET 8 Desktop Runtime.
+   The output goes to `dist\PcDashboard`. Pass `-FrameworkDependent` for a small build that needs the .NET 10 Desktop Runtime.
 2. Install the build:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\dist\PcDashboard\install.ps1
