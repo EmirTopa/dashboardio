@@ -13,7 +13,6 @@ A live PC stats and AI-usage strip for Windows. It docks to one edge of a monito
 - **Cooling:** motherboard and AIO fan/pump RPM, motherboard temperatures.
 - **Claude Code:** 5-hour and weekly limits, token totals, active sessions.
 - **Codex:** detected plan, reported quota windows, local token totals, active sessions.
-- **Rules:** start an app when another one starts (e.g. Blitz with League of Legends) and close it again afterwards.
 
 ![Claude Code and Codex cards showing quota usage, reset times and token totals](docs/images/ai-usage.png)
 
@@ -102,38 +101,6 @@ The settings file is `%LOCALAPPDATA%\PcDashboard\config.json`. It is created on 
 | `ServerScript` | `""` | empty = `server\server.js` next to the exe |
 | `ServerPort` | `8787` | if you change it, change the port in `Url` too |
 | `Url` | `http://127.0.0.1:8787/?embed=1` | page shown in the strip |
-| `Rules` | `[]` | start an app when another one starts, and close it when that one exits (see below) |
-
-### Rules
-
-Each rule watches for one process. When it starts, the dashboard starts `Start` (unless it's already running). When the watched process has been gone for 10 seconds, the dashboard closes the app again (`CloseOnExit`). The 10 seconds keep a client that restarts while patching from closing your app. Example: start Blitz with League of Legends and close it afterwards.
-
-```json
-"Rules": [
-  {
-    "Name": "Blitz with League",
-    "When": "LeagueClient",
-    "Start": "%LOCALAPPDATA%\\Programs\\Blitz\\Blitz.exe"
-  }
-]
-```
-
-| Key | Default | Meaning |
-|---|---|---|
-| `Name` | `""` | label shown in the log |
-| `Enabled` | `true` | `false` turns the rule off |
-| `When` | — | process name to watch, as shown in Task Manager's **Details** tab (`.exe` optional) |
-| `Start` | — | program to start; environment variables like `%LOCALAPPDATA%` are expanded |
-| `Args` | `""` | arguments for `Start` |
-| `CloseOnExit` | `true` | close the program once `When` has exited |
-| `Close` | `""` | process name to close; empty = the `Start` program's name |
-
-- The process list is checked every 3 seconds, without admin rights. Only processes in your own Windows session are watched or closed.
-- Closing first asks the app's windows to close. Apps that only hide to the tray, like Blitz, are ended after 5 seconds.
-- For League, use `LeagueClient`, not `League of Legends`. The game process exits after every match, while the client keeps running.
-- Rules can only be edited in `config.json`, never from the dashboard page, because a rule runs a program. Restart the app after editing.
-- In JSON, write each `\` in a path as `\\`. If the file can't be read, the app keeps it unchanged, runs with default settings and logs the problem in `error.log`.
-- What the rules did is logged in `%LOCALAPPDATA%\PcDashboard\rules.log`.
 
 Server environment variables, for running `server.js` yourself:
 

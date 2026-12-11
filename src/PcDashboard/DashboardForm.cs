@@ -17,7 +17,6 @@ internal sealed class DashboardForm : Form
     private readonly System.Windows.Forms.Timer _watch = new() { Interval = 5000 };
     private readonly System.Windows.Forms.Timer _retry = new() { Interval = 5000 };
     private readonly System.Windows.Forms.Timer _serverWatch = new() { Interval = 15000 };
-    private readonly RuleRunner _rules;
     private int _ensuring; // 1 while an EnsureServer run is in flight
     private readonly uint _callbackMsg = Native.RegisterWindowMessage("PcDashboardAppBarMsg");
     private readonly uint _taskbarCreatedMsg = Native.RegisterWindowMessage("TaskbarCreated");
@@ -29,7 +28,6 @@ internal sealed class DashboardForm : Form
     public DashboardForm(Config cfg)
     {
         _cfg = cfg;
-        _rules = new RuleRunner(cfg.Rules);
         Text = "PC Dashboard";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -68,7 +66,6 @@ internal sealed class DashboardForm : Form
         _watch.Start();
         KickServer();
         _serverWatch.Start();
-        _rules.Start();
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Config.DataDir, "WebView2"));
@@ -349,7 +346,6 @@ internal sealed class DashboardForm : Form
         _watch.Stop();
         _retry.Stop();
         _serverWatch.Stop();
-        _rules.Dispose();
         ReleaseAppBar();
         _tray.Visible = false;
         base.OnFormClosing(e);

@@ -16,9 +16,6 @@ internal sealed class Config
     public string NodePath { get; set; } = "";     // empty = find node.exe on PATH
     public string ServerScript { get; set; } = ""; // empty = server\server.js next to PcDashboard.exe
     public int ServerPort { get; set; } = 8787;
-    // Start an app when another one starts, and close it again when that one exits. Edited here only, never from the page.
-    public List<Rule> Rules { get; set; } = new();
-
     public static readonly string[] Sizes = { "1/4", "1/3", "1/2", "2/3", "1/1" };
     public static readonly string[] Edges = { "left", "right", "top", "bottom" };
 
@@ -82,15 +79,4 @@ internal sealed class Config
         if (_readOnly) return;
         try { File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json)); } catch (Exception ex) { Program.Log(ex); }
     }
-}
-
-internal sealed class Rule
-{
-    public string Name { get; set; } = "";
-    public bool Enabled { get; set; } = true;
-    public string When { get; set; } = "";        // process name that triggers the rule, e.g. LeagueClient
-    public string Start { get; set; } = "";       // program to start; environment variables like %LOCALAPPDATA% are expanded
-    public string Args { get; set; } = "";
-    public bool CloseOnExit { get; set; } = true; // close the program again once the When process has exited
-    public string Close { get; set; } = "";       // process name to close; empty = the Start program's name
 }
