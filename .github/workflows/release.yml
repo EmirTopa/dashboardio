@@ -18,9 +18,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-go@v5
         with:
-          dotnet-version: '10.0.x'
+          go-version-file: native/go.mod
+          cache: false
+
+      - name: Test native dashboard
+        run: go -C native test ./...
 
       - uses: actions/setup-node@v6
         with:
@@ -40,18 +44,35 @@ jobs:
         shell: pwsh
         run: ./tests/lhm-security.ps1
 
-      - name: Build
+      - name: Install verified Inno Setup compiler
         shell: pwsh
-        run: ./scripts/build.ps1
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw 'Compiler checksum mismatch' }
+          $p = Start-Process $installer -ArgumentList "/VERYSILENT /CURRENTUSER /NORESTART /NOICONS /SP- /DIR=`"$pwd\dist\iscc`" /MERGETASKS=!fileassoc" -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode) { throw 'Compiler installation failed' }
+
+      - name: Test isolated install, upgrade and uninstall
+        shell: pwsh
+        run: ./tests/installer.ps1
+
+      - name: Build versioned Windows installer
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'v0.0.0' }
+          ./scripts/setup.ps1 -Version $version
 
       - name: Zip
         shell: pwsh
-        run: Compress-Archive -Path dist/PcDashboard/* -DestinationPath PcDashboard-win-x64.zip
+        run: Compress-Archive -Path dist/setup-files/* -DestinationPath dist/PcDashboard-win-x64.zip
 
       - uses: actions/upload-artifact@v6
         with:
           name: PcDashboard-win-x64
-          path: PcDashboard-win-x64.zip
+          path: |
+            dist/PcDashboard-win-x64.zip
+            dist/Dashboardio-Setup.exe
           if-no-files-found: error
 
       - name: Verify release artifact download
@@ -60,12 +81,14 @@ jobs:
           name: PcDashboard-win-x64
           path: ${{ runner.temp }}/release-check
 
-      - name: Compare downloaded ZIP with the build
+      - name: Compare downloaded files with the build
         shell: pwsh
         run: |
-          $original = Get-FileHash -LiteralPath PcDashboard-win-x64.zip
-          $download = Get-FileHash -LiteralPath (Join-Path $env:RUNNER_TEMP 'release-check/PcDashboard-win-x64.zip')
-          if ($original.Hash -ne $download.Hash) { throw 'Release ZIP checksum mismatch' }
+          foreach ($name in 'PcDashboard-win-x64.zip', 'Dashboardio-Setup.exe') {
+            $original = Get-FileHash -LiteralPath "dist/$name"
+            $download = Get-FileHash -LiteralPath (Join-Path $env:RUNNER_TEMP "release-check/$name")
+            if ($original.Hash -ne $download.Hash) { throw "Checksum mismatch for $name" }
+          }
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -74,13 +97,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache: false
       - uses: actions/download-artifact@v7
         with:
           name: PcDashboard-win-x64
+          path: dist
+
+      - name: Build manifest signer
+        run: go -C native build -o "$RUNNER_TEMP/signrelease" ./cmd/signrelease
+
+      - name: Sign and verify the installer manifest
+        env:
+          DASHBOARDIO_UPDATE_SEED: ${{ secrets.DASHBOARDIO_UPDATE_SEED }}
+        run: '"$RUNNER_TEMP/signrelease" "$GITHUB_REF_NAME" dist'
 
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" PcDashboard-win-x64.zip
+        run: |
+          gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" \
+            dist/Dashboardio-Setup.exe dist/dashboardio-update.json dist/PcDashboard-win-x64.zip

@@ -32,6 +32,9 @@ if (-not (Test-Path (Join-Path $Source 'PcDashboard.exe'))) {
     throw "PcDashboard.exe not found in $Source. Download a release zip, or run scripts\build.ps1 first."
 }
 $Source = (Resolve-Path $Source).Path
+if (Test-Path (Join-Path $dest 'unins*.exe')) {
+    throw 'Dashboardio Setup manages this installation. Use Dashboardio-Setup.exe to upgrade it.'
+}
 
 # Stop a running copy gracefully, so it gives its reserved screen space back.
 function Stop-Dashboard {
@@ -64,14 +67,9 @@ if (-not $NoAutostart) {
     Write-Host "Autostart: $startup"
 }
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue) -and -not (Test-Path "$env:ProgramFiles\nodejs\node.exe")) {
-    Write-Warning 'Node.js not found. Install it with: winget install OpenJS.NodeJS.LTS'
-}
 $busy = Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($busy) {
-    $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$($busy.OwningProcess)"
-    Write-Warning "Port 8787 is already used by PID $($busy.OwningProcess): $($owner.CommandLine)"
-    Write-Warning "The app will show that server instead of its own. Stop it with: Stop-Process -Id $($busy.OwningProcess)"
+    Write-Host "Port 8787 has a listener. PC Dashboard will check for a dashboard API before starting its own server."
 }
 if ($NoLhm) {
     try { $null = Invoke-WebRequest 'http://127.0.0.1:8085/data.json' -UseBasicParsing -TimeoutSec 2 }

@@ -6,6 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0d10">
 <title>PC Stats</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CiAgPHRpdGxlPkRhc2hib2FyZGlvIOKAlCB0ZWxlbWV0cnkgZG9jazwvdGl0bGU+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InRpbGUiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzE5MjgzQiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwODBGMUQiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNpZ25hbCIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjODBGNUYxIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM2QThGNSIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjQ5NiIgaGVpZ2h0PSI0OTYiIHJ4PSIxMTIiIGZpbGw9InVybCgjdGlsZSkiIHN0cm9rZT0iIzM0NDY1QSIgc3Ryb2tlLXdpZHRoPSI0Ii8+CiAgPCEtLSBUaHJlZSBkb2NrZWQgY2FyZHM6IGhhcmR3YXJlLCBuZXR3b3JrLCBhbmQgQUkuIC0tPgogIDxyZWN0IHg9IjEwMyIgeT0iMTE2IiB3aWR0aD0iNjYiIGhlaWdodD0iODIiIHJ4PSIxNyIgZmlsbD0iIzcyRUZFQSIvPgogIDxyZWN0IHg9IjEwMyIgeT0iMjE1IiB3aWR0aD0iNjYiIGhlaWdodD0iODIiIHJ4PSIxNyIgZmlsbD0iIzQ0QzhGMSIvPgogIDxyZWN0IHg9IjEwMyIgeT0iMzE0IiB3aWR0aD0iNjYiIGhlaWdodD0iODIiIHJ4PSIxNyIgZmlsbD0iI0E3OTlGRiIvPgogIDwhLS0gT3BlbiBEOiBhIGRvY2tlZCB3aW5kb3cgYW5kIGl0cyBsaXZlIHRlbGVtZXRyeSB0cmFjZS4gLS0+CiAgPHBhdGggZD0iTTIwNyAxMzIgSDI2MyBDMzQ1IDEzMiAzOTcgMTgwIDM5NyAyNTYgQzM5NyAzMzIgMzQ1IDM4MCAyNjMgMzgwIEgyMDciIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNzaWduYWwpIiBzdHJva2Utd2lkdGg9IjMyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMjA3IDI1NiBIMjI5IEwyNTEgMjE4IEwyNzYgMjk0IEwyOTkgMjU2IEgzMjkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0U0RkJGRiIgc3Ryb2tlLXdpZHRoPSIyNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPgo=">
 <style>
   :root {
     --bg: #0b0d10; --card: #14181d; --line: #232a32; --text: #e6e9ee; --dim: #8a94a3; --faint: #4a5361;
@@ -36,7 +37,6 @@
   .editbar .hint { flex-basis: 100%; }
   .editbar .grp { display: inline-flex; align-items: center; gap: .25rem; }
   .editbar button { font: inherit; color: var(--text); background: #0d1014; border: 1px solid var(--line); border-radius: .35rem; padding: .15rem .5rem; cursor: pointer; }
-  .editbar button.on { border-color: var(--cpu); color: var(--cpu); }
   .editbar button.done { background: var(--cpu); border-color: var(--cpu); color: #0b0d10; font-weight: 600; }
   .handle { display: none; cursor: grab; color: var(--faint); margin-right: .4rem; touch-action: none; }
   .cvis { display: none; font: inherit; font-size: .75rem; text-transform: none; letter-spacing: 0; color: var(--dim); background: #0d1014;
@@ -81,7 +81,7 @@
   canvas.spark { width: 100%; height: 2.6rem; display: block; margin-top: .3rem; }
   .bigtemp { font-size: 1.55rem; }
   .bar { height: 1.1rem; background: #0d1014; border: 1px solid var(--line); border-radius: .4rem; overflow: hidden; margin: .2rem 0 .1rem; }
-  .bar i { display: block; height: 100%; width: 0; border-radius: .4rem; transition: width .6s ease; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: .4rem; }
   .lim { margin-top: .2rem; }
   .lim .bar { height: .85rem; }
   .lim .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 1rem; color: var(--dim); }
@@ -143,9 +143,6 @@
   </div>
   <div class="editbar" id="editbar">
     <span class="hint">Drag <b>&#10303;</b> to move a card · click a stat to hide or show it</span>
-    <span class="grp" id="sizegrp"></span>
-    <span class="grp" id="edgegrp"></span>
-    <span class="grp" id="mongrp"></span>
     <span class="grp"><button id="reset">Reset</button><button class="done" id="done">Done</button></span>
   </div>
   <div class="grid">
@@ -271,7 +268,7 @@
   function makeRing(el, color) {
     var R = 42, C = 2 * Math.PI * R;
     el.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="' + R + '" fill="none" stroke="#0d1014" stroke-width="10"/>' +
-      '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 ' + C + '" style="transition:stroke-dasharray .6s ease"/></svg>' +
+      '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 ' + C + '"/></svg>' +
       '<div class="v">–</div>';
     return { arc: el.querySelectorAll('circle')[1], v: el.querySelector('.v'), C: C, color: color };
   }
@@ -357,7 +354,35 @@
     setK(card, 't5', tok(tokens.fiveHour));
     setK(card, 'tday', tok(tokens.today));
     setK(card, 'tweek', tok(tokens.week));
-    return windows.map(function (w) { return w.windowMinutes; }).join('/');
+  }
+
+  var displayed, animation;
+  var metricKeys = /^(load|temp|hotspot|clock|power|fan|memUsed|memTotal|used|total|read|write|down|up|rpm|pct|fiveHour|today|week|output|messages)$/;
+  function animateMetrics(next) {
+    if (animation) cancelAnimationFrame(animation);
+    var changes = [];
+    function collect(old, row) {
+      if (!old || !row || old.name !== row.name || old.key !== row.key || old.windowMinutes !== row.windowMinutes) return;
+      Object.keys(row).forEach(function (key) {
+        var a = old[key], b = row[key];
+        if (key === 'sessions') return;
+        if (b && typeof b === 'object') collect(a, b);
+        else if (metricKeys.test(key) && isNum(a) && isNum(b) && a !== b) {
+          changes.push(function (remaining) { row[key] = b + (a - b) * remaining; });
+        }
+      });
+    }
+    if (!document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) collect(displayed, next);
+    displayed = next;
+    var start = performance.now();
+    function frame(now) {
+      var p = changes.length ? Math.min(1, Math.max(0, (now - start) / 550)) : 1;
+      var remaining = (1 - p) * (1 - p) * (1 + 2 * p);
+      changes.forEach(function (apply) { apply(remaining); });
+      renderMetrics(next);
+      if (p < 1) animation = requestAnimationFrame(frame);
+    }
+    frame(start);
   }
 
   var uiVersion = null;
@@ -367,10 +392,26 @@
     // layout changed from another view (e.g. the browser while the strip is open)
     if (!editing && !saving && layoutRev !== null && d.layoutRev !== layoutRev) loadLayout();
     var hw = d.hw || {}, cpu = hw.cpu || {}, gpu = hw.gpu || {}, ram = hw.ram || {};
-    var cc = $('#cpu'), gc = $('#gpu'), rc = $('#ram');
     $('#host').textContent = d.host || 'PC';
     $('#up').textContent = (hw.source === 'lhm' ? '' : 'temps off — LHM not running · ') + 'up ' + Math.floor(d.uptime / 86400) + 'd ' + Math.floor(d.uptime % 86400 / 3600) + 'h';
 
+    var net = hw.net, cl = d.claude || {}, cx = d.codex || {};
+    push(hist.netD, net && net.down); push(hist.netU, net && net.up);
+    push(hist.cpu, cpu.load); push(hist.cpuT, cpu.temp);
+    push(hist.gpu, gpu.load); push(hist.gpuT, gpu.temp);
+    push(hist.ram, ram.load);
+    drawSparks();
+    animateMetrics(d);
+    var codexWindows = (cx.windows || [cx.fiveHour, cx.weekly].filter(Boolean)).map(function (w) { return w.windowMinutes; }).join('/');
+    renderSessions(d.sessions || []);
+    // Refit when the amount of content changed or it no longer fits (not on every tick, so the font doesn't jitter).
+    var co = hw.cooling || {};
+    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError, !!net, (co.fans || []).length, (co.temps || []).length, codexWindows].join();
+    if (sig !== contentSig || !fits()) { contentSig = sig; fitLayout(); }
+  }
+  function renderMetrics(d) {
+    var hw = d.hw || {}, cpu = hw.cpu || {}, gpu = hw.gpu || {}, ram = hw.ram || {};
+    var cc = $('#cpu'), gc = $('#gpu'), rc = $('#ram');
     setRing(rings.cpu, cpu.load);
     setK(cc, 'name', (cpu.name || '').replace(/\s+\d+-Core Processor/i, ''));
     var t = setK(cc, 'temp', f1(cpu.temp, '°C')); t.style.color = tempColor(cpu.temp, 75, 85);
@@ -400,13 +441,8 @@
       var p = rateParts(net && net[k]);
       $('[data-k="' + k + '"]', nc).innerHTML = p[0] + (p[1] ? '<small>' + p[1] + '</small>' : '');
     });
-    push(hist.netD, net && net.down); push(hist.netU, net && net.up);
-    renderCooling(hw.cooling, lhm);
 
-    push(hist.cpu, cpu.load); push(hist.cpuT, cpu.temp);
-    push(hist.gpu, gpu.load); push(hist.gpuT, gpu.temp);
-    push(hist.ram, ram.load);
-    drawSparks();
+    renderCooling(hw.cooling, lhm);
 
     var cl = d.claude || {}, clc = $('#claude'), lim = cl.limits;
     limitRow(clc, '5', lim && lim.fiveHour);
@@ -416,15 +452,9 @@
     setK(clc, 't5', tok(ct.fiveHour && ct.fiveHour.total));
     setK(clc, 'tday', tok(ct.today && ct.today.total));
     setK(clc, 'tout', tok(ct.today && ct.today.output));
-    setK(clc, 'msgs', ct.today ? String(ct.today.messages) : '–');
+    setK(clc, 'msgs', ct.today ? String(Math.round(ct.today.messages)) : '–');
 
-    var codexWindows = renderCodex($('#codex'), d.codex || {});
-
-    renderSessions(d.sessions || []);
-    // Refit when the amount of content changed or it no longer fits (not on every tick, so the font doesn't jitter).
-    var co = hw.cooling || {};
-    var sig = [(d.sessions || []).length, (hw.drives || []).length, !!cl.limitsError, !!net, (co.fans || []).length, (co.temps || []).length, codexWindows].join();
-    if (sig !== contentSig || !fits()) { contentSig = sig; fitLayout(); }
+    renderCodex($('#codex'), d.codex || {});
   }
   var contentSig = '';
   function drawSparks() {
@@ -435,28 +465,57 @@
     spark($('[data-spark="net"]'), hist.netD, hist.netU, '--net', peak * 1.1);
   }
   // Fans and board temps; each row is its own hideable stat (data-item cool.<sensor key>).
+  var coolingShape, coolingRows = [];
   function renderCooling(co, lhm) {
     var box = $('[data-k="list"]', $('#cool'));
     if (!co) {
-      box.innerHTML = '<div class="sempty" style="grid-column:1/-1">' + (lhm ? 'no fan or board sensors' : 'needs LHM') + '</div>';
+      var message = lhm ? 'no fan or board sensors' : 'needs LHM';
+      if (coolingShape !== message) {
+        box.innerHTML = '<div class="sempty" style="grid-column:1/-1">' + message + '</div>';
+        coolingShape = message;
+        coolingRows = [];
+      }
       setK($('#cool'), 'sum', '');
       return;
     }
-    function row(key, name, val, color) {
-      var it = 'cool.' + key, hid = has(layout.hiddenItems, it) ? ' item-hidden' : '';
-      return '<span class="n' + hid + '" data-item="' + it + '">' + esc(name) + '</span>' +
-        '<b class="' + hid + '" data-item="' + it + '"' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</b>';
+    function key(sensor) { return sensor.key; }
+    var shape = JSON.stringify([co.fans.map(key), co.temps.map(key)]);
+    // Replacing a row while the pointer is down can discard its edit-mode click.
+    if (coolingShape !== shape) {
+      var content = document.createDocumentFragment();
+      coolingRows = [];
+      function addRows(sensors, title) {
+        if (!sensors.length) return;
+        var heading = document.createElement('div');
+        heading.className = 'sec';
+        heading.textContent = title;
+        content.appendChild(heading);
+        sensors.forEach(function (sensor) {
+          var item = 'cool.' + sensor.key;
+          var name = document.createElement('span'), reading = document.createElement('b');
+          name.className = 'n';
+          name.setAttribute('data-item', item);
+          reading.setAttribute('data-item', item);
+          content.append(name, reading);
+          coolingRows.push({ item: item, name: name, reading: reading });
+        });
+      }
+      addRows(co.fans, 'Fans');
+      addRows(co.temps, 'Board');
+      box.replaceChildren(content);
+      coolingShape = shape;
     }
-    var html = '';
-    if (co.fans.length) {
-      html += '<div class="sec">Fans</div>';
-      co.fans.forEach(function (f) { html += row(f.key, f.name, f0(f.rpm, ' rpm')); });
+    var index = 0;
+    function update(sensor, value, color) {
+      var row = coolingRows[index++], hidden = has(layout.hiddenItems, row.item);
+      if (row.name.textContent !== sensor.name) row.name.textContent = sensor.name;
+      if (row.reading.textContent !== value) row.reading.textContent = value;
+      row.reading.style.color = color || '';
+      row.name.classList.toggle('item-hidden', hidden);
+      row.reading.classList.toggle('item-hidden', hidden);
     }
-    if (co.temps.length) {
-      html += '<div class="sec">Board</div>';
-      co.temps.forEach(function (t) { html += row(t.key, t.name, f0(t.temp, '°C'), tempColor(t.temp, 70, 85)); });
-    }
-    box.innerHTML = html;
+    co.fans.forEach(function (fan) { update(fan, f0(fan.rpm, ' rpm')); });
+    co.temps.forEach(function (temp) { update(temp, f0(temp.temp, '°C'), tempColor(temp.temp, 70, 85)); });
     var shown = co.temps.filter(function (t) { return !has(layout.hiddenItems, 'cool.' + t.key); });
     var hot = shown.length ? Math.max.apply(null, shown.map(function (t) { return t.temp; })) : null;
     setK($('#cool'), 'sum', co.fans.length + ' fans' + (hot !== null ? ' · max ' + f0(hot, '°C') : ''));
@@ -618,7 +677,6 @@
   function setEditing(on) {
     editing = on;
     document.body.classList.toggle('editing', on);
-    renderEditbar();
     fitLayout();
   }
 
@@ -633,7 +691,7 @@
     handle.addEventListener('pointerdown', function (e) { startDrag(e, card, handle); });
   });
 
-  // Pointer-based reordering (no HTML5 drag-and-drop: the desktop strip is a no-activate window).
+  // Pointer-based reordering works with a mouse or touch.
   function startDrag(e, card, handle) {
     if (!editing) return;
     e.preventDefault();
@@ -672,45 +730,12 @@
     changed();
   }, true);
 
-  // Desktop app bridge (WebView2): strip size and docking edge live in the app, not the page.
-  var host = window.chrome && window.chrome.webview ? window.chrome.webview : null, hostState = null;
-  if (host) host.addEventListener('message', function (e) {
-    var m = e.data || {};
-    if (m.type === 'host') { hostState = m; renderEditbar(); if (editing) queueFit(); }
-    else if (m.type === 'edit') setEditing(!editing);
-  });
-  var SIZES = [['1/4', '1/4'], ['1/3', '1/3'], ['1/2', '1/2'], ['2/3', '2/3'], ['1/1', 'Full']];
-  var EDGES = [['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']];
-  function buttons(box, label, list, current, type) {
-    box.innerHTML = '';
-    if (!hostState) return;
-    var l = document.createElement('span'); l.textContent = label; box.appendChild(l);
-    list.forEach(function (o) {
-      var b = document.createElement('button');
-      b.textContent = o[1];
-      if (o[0] === current) b.className = 'on';
-      b.addEventListener('click', function () { host.postMessage({ type: type, value: o[0] }); });
-      box.appendChild(b);
-    });
-  }
-  function renderEditbar() {
-    buttons($('#sizegrp'), 'Size', SIZES, hostState && hostState.size, 'size');
-    buttons($('#edgegrp'), 'Edge', EDGES, hostState && hostState.edge, 'edge');
-    // Only worth showing with more than one screen. Button titles carry the full "Display 2 — 2560×1440" label.
-    var mons = (hostState && hostState.monitors) || [];
-    var box = $('#mongrp');
-    buttons(box, 'Screen', mons.length > 1 ? [['', 'Auto']].concat(mons.map(function (m) { return [m.id, String(m.n)]; })) : [],
-      hostState && hostState.monitor, 'monitor');
-    if (mons.length < 2) box.innerHTML = '';
-    Array.prototype.forEach.call(box.querySelectorAll('button'), function (b, i) { if (i > 0) b.title = mons[i - 1].label; });
-  }
   $('#gear').addEventListener('click', function (e) { e.stopPropagation(); setEditing(!editing); });
   $('#done').addEventListener('click', function () { setEditing(false); });
   $('#reset').addEventListener('click', function () { layout = { order: CARDS.slice(), hidden: [], hiddenItems: [] }; changed(); });
   window.addEventListener('resize', queueFit);
   applyLayout();
   loadLayout();
-  if (host) host.postMessage({ type: 'hello' });
 
   var fails = 0;
   function poll() {

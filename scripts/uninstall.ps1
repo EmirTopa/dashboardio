@@ -17,6 +17,9 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
     throw 'Run the PC Dashboard uninstaller from a non-administrator PowerShell window.'
 }
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\PcDashboard'
+if (Test-Path (Join-Path $dest 'unins*.exe')) {
+    throw 'Dashboardio Setup manages this installation. Uninstall Dashboardio from Windows Settings.'
+}
 $data = Join-Path $env:LOCALAPPDATA 'PcDashboard'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'PC Dashboard.lnk'
 

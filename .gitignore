@@ -4,9 +4,6 @@ bin/
 obj/
 *.zip
 
-# Optional repo-local .NET SDK (scripts/build.ps1 uses it if present)
-.dotnet/
-
 # Runtime logs
 *.log
 *.err
